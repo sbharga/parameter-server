@@ -1,14 +1,28 @@
-class InvalidArgument(Exception):
-    ...
+class ParameterServerError(Exception):
+    def __init__(self, message: str, code: int = -1):
+        super().__init__(message)
+        self.message = message
+        self.code = code
 
-class NotOwner(Exception):
-    ...
+    def __str__(self) -> str:
+        return f"[{self.code}] {self.message}"
 
-class Unavailable(Exception):
-    ...
 
-class Timeout(Exception):
-    ...
+class InvalidArgument(ParameterServerError):
+    code = 1
 
-class DependencyFailed(Exception):
-    ...
+
+class Timeout(ParameterServerError):
+    code = 2
+
+
+class NotOwner(ParameterServerError):
+    code = 3
+
+
+class DependencyFailed(ParameterServerError):
+    code = 4
+
+
+class Unavailable(ParameterServerError):
+    code = 5
