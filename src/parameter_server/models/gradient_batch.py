@@ -1,8 +1,18 @@
-# Packages validated push payloads containing key specifications, flat float values, 
-# vector widths, worker IDs, and iterations. It ensures data length matches the expected 
-# product of key count and width upon creation.
+"""``GradientBatch``: one push, validated and snapshotted, ready for the store.
 
-"""Validated gradient batch payload for `push` operations (Part A1 & Section 5.2)."""
+Coursework reference
+--------------------
+* A1: "The server aggregates pushed values (sum) and applies a configurable
+  update rule."
+* Section 5.2: push errors -- ``INVALID_ARGUMENT (length mismatch)``.
+* Lecture: values are positional, so the batch carries only the key *spec*, not
+  a per-value key.
+
+Validation for weights is done here rather than in the weight store because the store trusts 
+that a ``GradientBatch`` is well-formed, making the weight store simpler and more efficient.  
+The store only checks things that depend on the store itself (its width).  A malformed push fails at submission time, 
+in the caller's thread, instead of later inside a worker thread.  
+ """
 
 from dataclasses import dataclass
 import math
@@ -15,10 +25,24 @@ from parameter_server.models.task_id import TaskId
 
 @dataclass(frozen=True)
 class GradientBatch:
-    """Encapsulates a validated gradient push request for `WeightStore.push()`.
+    """The payload of one push.
 
-    Enforces Section 5.2 `INVALID_ARGUMENT (length mismatch)` eagerly at construction
-    time so malformed pushes are rejected before entering the task scheduler.
+    Layout matches ``Values``: the gradient for the i-th key is
+    ``values[i*width:(i+1)*width]``.
+
+    Validation performed on construction
+    ------------------------------------
+    * ``task_id`` is a ``TaskId`` and ``keys`` is a ``KeySpec``.
+    * ``width >= 1``; ``iteration >= 0``.
+    * ``len(values) == len(keys) * width`` (the spec's length-mismatch error).
+    * every value is a real, **finite** number.  A NaN/inf gradient is almost
+      always a worker bug, and once added it would poison the weight for ever.
+      (If your X3 instability experiment overflows to inf, lower eta rather
+      than relaxing this -- a diverged run is already visible in
+      ``dist_to_target``.)
+    * ``values`` is **copied**.  The API is asynchronous and a push may wait on
+      dependencies, so the caller is free to overwrite its own buffer the
+      moment ``push`` returns; the batch must not alias it.
     """
 
     task_id: TaskId

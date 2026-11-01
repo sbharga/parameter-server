@@ -1,10 +1,15 @@
-# Defines the TaskId structure consisting of a worker ID and a 
-# monotonic sequence number for task tracking and idempotence. 
-# It also provides a thread-safe TaskIdGenerator to produce unique IDs 
-# for each worker client instance.
+"""Task identifiers.
 
-# combines a worker Id and a rising counter so every action in the system has a globally unique TaskId. 
-# This is used for idempotence and tracking of tasks in the system.
+Coursework reference (section 5.2):
+
+    type WorkerId = uint32
+    type TaskId   = (WorkerId, uint64)   # unique per worker; for idempotence
+
+The id is what makes retries safe: a worker that times out re-sends the *same*
+``TaskId``, and the server uses it to recognise (and suppress) a duplicate push
+(Figure 8, "retry push(R, g) [task id 17]").  The lecture's "typical mistake"
+-- a retry that applies a push twice -- is exactly what this id prevents.
+"""
 
 from dataclasses import dataclass
 import threading # for the TaskIdGenerator
@@ -17,6 +22,14 @@ MAX_UINT64 = 2**64 - 1
 # Section 5.2 rule - Key = uint64, WorkerId = uint32
 @dataclass(frozen=True, order=True) # frozen makes it immutable, order allows comparison
 class TaskId:
+    """Globally unique, hashable, orderable identifier of one push/pull task.
+
+    ``frozen=True`` makes it usable as a dict key / set member (the scheduler's
+    DAG and the server's duplicate-suppression table are both keyed by it).
+    ``order=True`` sorts by ``(worker_id, seq_no)`` which gives deterministic
+    iteration in tests and logs.
+    """
+
     worker_id: int
     sequence_number: int
 
@@ -36,7 +49,13 @@ class TaskId:
 # A thread-safe generator for creating unique TaskId instances. - creates and returns a new TaskId for the worker, 
 # incrementing the sequence number each time. It uses a lock to ensure that even in multi-threaded environments, 
 # the sequence number is incremented safely without race conditions.
-class TaskIdGenerator:    
+class TaskIdGenerator:
+    """Mints consecutive ``TaskId`` s for one worker; thread-safe.
+
+    A worker may issue pushes/pulls from several threads (the pull for
+    iteration t+1 overlaps the push for iteration t under bounded delay), so
+    ``next_id`` takes a lock.
+    """
     def __init__(self, worker_id: int):
         if not (0 <= worker_id <= MAX_UINT32):
             raise ParameterServerError(f"Worker ID {worker_id} is out of range [0, {MAX_UINT32}]")

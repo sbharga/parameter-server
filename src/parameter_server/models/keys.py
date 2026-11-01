@@ -1,4 +1,6 @@
-"""Key specifications for dense ranges and sparse key lists (Part A1 & Section 5.2)."""
+"""Key specifications for dense ranges and sparse key lists (Part A1 & Section 5.2).
+Also contains Part D key caching - not fully implemented yet, but the signature() methods are in place for future use.
+"""
 
 from abc import ABC, abstractmethod # Abstract base class for KeySpec
 from dataclasses import dataclass # For defining KeySpec data classes
@@ -59,7 +61,7 @@ class KeySpec(ABC):
 
 @dataclass(frozen=True)
 class KeyRange(KeySpec):
-    """Represents a dense range of keys from start to end (inclusive)."""
+    """Contiguous, half-open range ``[begin, end)`` -- the *dense* form of a key specification."""
     start: int
     end: int
 
@@ -90,7 +92,7 @@ class KeyRange(KeySpec):
 
 @dataclass(frozen=True)
 class KeyList(KeySpec):
-    """Represents a sparse list of keys."""
+    """Explicit list of keys -- the *sparse* form."""
     keys: tuple[int, ...]  # Immutable tuple of keys
 
     # Validate that all keys are within uint64 bounds and store them as a tuple.

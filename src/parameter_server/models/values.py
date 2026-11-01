@@ -1,6 +1,16 @@
-# Implements the Values structure (holding keys, flat float data, width, 
-# and vector clocks) and the Ack structure returned upon completing a push operation. 
-# It includes validation logic to ensure data lengths match the key counts and widths.
+"""Result types returned by the store: ``Values`` (pull) and ``Ack`` (push).
+
+Coursework reference (section 5.2)::
+
+    struct Values { keys: Key[]; data: float64[]; width: uint32 }   # len(data) = len(keys)*width
+    Task.wait -> pull: Values ; push: Ack{ clock }
+    type Clock = map<WorkerId, uint64>                              # vector timestamp
+
+``clock`` here is the store's vector timestamp: for each worker, how many of
+its pushes have been applied.  Part A just reports it; Part C uses it to decide
+whether a consistency dependency is satisfied, and Part F uses it to work out
+what to re-send after a failure.
+"""
 
 from dataclasses import dataclass, field
 from parameter_server.exceptions import ParameterServerError
@@ -17,6 +27,17 @@ from parameter_server.models.task_id import TaskId
 
 @dataclass(frozen=True)
 class Values:
+    """Weights returned by a ``pull``.
+
+    Layout is *flat and positional*: the row for ``keys[i]`` is
+    ``data[i*width : (i+1)*width]``.  Flat storage keeps messages compact and
+    matches the spec's ``len(data) = len(keys) * width``.
+
+    The dataclass is frozen (you cannot rebind fields) but the lists inside are
+    ordinary lists; the store always hands out *copies* so callers cannot
+    corrupt server state through them.
+    """
+
     keys: list[int] # list of keys
     data: list[float] # flat list of numbers containing all the actual weight values
     width: int = 1 # how many numbers belong to each key
@@ -67,7 +88,16 @@ class Values:
 
 @dataclass(frozen=True)
 class Ack:
-    """Acknowledgment structure returned upon completing a push operation."""
+    """Acknowledgement of an applied push.
+
+    ``clock`` is a snapshot of the store's vector timestamp taken *when the
+    push was applied* (it already includes this push).
+
+    ``duplicate`` is True when the server recognised the task id as one it had
+    already applied and therefore did **not** apply it again, returning the
+    original ack instead.  The harness can count these to report retries, and
+    the exactly-once tests (X6) can assert on them.
+    """
     task_id: TaskId
     clock: dict[int, int] = field(default_factory=dict) # for later use
     duplicate: bool = False  # True if the push was a duplicate (already applied)
