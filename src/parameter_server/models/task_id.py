@@ -13,7 +13,7 @@ The id is what makes retries safe: a worker that times out re-sends the *same*
 
 from dataclasses import dataclass
 import threading # for the TaskIdGenerator
-from parameter_server.exceptions import ParameterServerError
+from parameter_server.exceptions import InvalidArgument, ParameterServerError
 
 MAX_UINT32 = 2**32 - 1
 MAX_UINT64 = 2**64 - 1
@@ -35,13 +35,22 @@ class TaskId:
 
 
     def __post_init__(self): # method called after the dataclass is initialized, checks that the values are within the valid range
+        if isinstance(self.worker_id, bool) or not isinstance(self.worker_id, int):
+            raise InvalidArgument(f"Worker ID must be an integer, got {type(self.worker_id).__name__} ({self.worker_id!r})")
+        if isinstance(self.sequence_number, bool) or not isinstance(self.sequence_number, int):
+            raise InvalidArgument(f"Sequence number must be an integer, got {type(self.sequence_number).__name__} ({self.sequence_number!r})")
         if not (0 <= self.worker_id <= MAX_UINT32):
-            raise ParameterServerError(f"Worker ID {self.worker_id} is out of range [0, {MAX_UINT32}]")
+            raise InvalidArgument(f"Worker ID {self.worker_id} is out of range [0, {MAX_UINT32}]")
         if not (0 <= self.sequence_number <= MAX_UINT64):
-            raise ParameterServerError(f"Sequence number {self.sequence_number} is out of range [0, {MAX_UINT64}]")
+            raise InvalidArgument(f"Sequence number {self.sequence_number} is out of range [0, {MAX_UINT64}]")
 
     def to_tuple(self):
         return (self.worker_id, self.sequence_number)
+
+    @classmethod
+    def from_tuple(cls, pair: tuple[int, int]) -> "TaskId":
+        worker_id, seq_no = pair
+        return cls(worker_id, seq_no)
 
 
 
@@ -60,7 +69,7 @@ class TaskIdGenerator:
         if not (0 <= worker_id <= MAX_UINT32):
             raise ParameterServerError(f"Worker ID {worker_id} is out of range [0, {MAX_UINT32}]")
         self.worker_id = worker_id
-        self.sequence_number = 0
+        self.sequence_number = 0  
         self.lock = threading.Lock()  # Ensure thread-safe increments
 
     # Generates the next unique TaskId for this worker, ensuring thread safety and
@@ -71,3 +80,9 @@ class TaskIdGenerator:
             task_id = TaskId(self.worker_id, self.sequence_number)
             self.sequence_number += 1
             return task_id
+        
+    @property
+    def last_issued(self) -> int:
+        """Sequence number most recently handed out (``start - 1`` if none)."""
+        with self.lock:
+            return self.sequence_number - 1 # Return the last issued sequence number. This is the next sequence number minus one, since the sequence number is incremented after issuing a TaskId.
