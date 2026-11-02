@@ -13,7 +13,7 @@ what to re-send after a failure.
 """
 
 from dataclasses import dataclass, field
-from parameter_server.exceptions import ParameterServerError
+from parameter_server.exceptions import InvalidArgument, ParameterServerError
 from parameter_server.models.task_id import TaskId
 
 # values will be the container that carries weights back from server to the client. 
@@ -45,17 +45,13 @@ class Values:
 
     def __post_init__(self) -> None:
         if self.width <= 0:
-            raise ParameterServerError(f"Width must be positive, got {self.width}")
-        if not self.data:
-            raise ParameterServerError("Data cannot be empty")
-        if not self.keys:
-            raise ParameterServerError("Keys cannot be empty")
-        # core rule - the length of the data array must equal the number of keys multiplied by the width of each vector.
-        expected_length = len(self.keys) * self.width # example: if there are 3 keys and width is 2, then data should have 6 elements. if there are 4 keys and width is 3, then data should have 12 elements.
+            raise InvalidArgument(f"Width must be positive, got {self.width}")
+
+        expected_length = len(self.keys) * self.width
         if len(self.data) != expected_length:
-            raise ParameterServerError(
-                f"Data length {len(self.data)} does not match expected length {expected_length} "
-                f"for {len(self.keys)} keys with width {self.width}"
+            raise InvalidArgument(
+                f"Data length {len(self.data)} does not match expected length "
+                f"{expected_length} for {len(self.keys)} keys with width {self.width}"
             )
 
     
@@ -67,7 +63,7 @@ class Values:
     def row(self, index: int) -> list[float]:
         """Return the row of data corresponding to the key at the given index."""
         if index < 0 or index >= len(self.keys):
-            raise ParameterServerError(f"Index {index} is out of bounds for keys of length {len(self.keys)}")
+            raise IndexError(f"Index {index} is out of bounds for keys of length {len(self.keys)}")
         # example: if width=2, and index=1, then start=2, end=4, so we return data[2:4], which is the second row of data for the second key.
         start = index * self.width
         end = start + self.width
@@ -101,3 +97,6 @@ class Ack:
     task_id: TaskId
     clock: dict[int, int] = field(default_factory=dict) # for later use
     duplicate: bool = False  # True if the push was a duplicate (already applied)
+    
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "clock", dict(self.clock))
