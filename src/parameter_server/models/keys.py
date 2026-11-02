@@ -5,11 +5,9 @@ Also contains Part D key caching - not fully implemented yet, but the signature(
 from abc import ABC, abstractmethod # Abstract base class for KeySpec
 from dataclasses import dataclass # For defining KeySpec data classes
 import hashlib # For hashing key specifications
-from typing import Iterable, Sequence
+from typing import Iterable
 
-from anyio import value
-
-from parameter_server.exceptions import ParameterServerError
+from parameter_server.exceptions import InvalidArgument
 
 MAX_UINT64 = (1 << 64) - 1
 
@@ -26,12 +24,12 @@ def validate_uint64(k: int, *, allow_upper_bound: bool = False) -> None:
             or exceeds the 64-bit unsigned limit.
     """
     if isinstance(k, bool) or not isinstance(k, int):
-        raise ParameterServerError(
+        raise InvalidArgument(
             f"Key must be an integer, got {type(k).__name__} ({k!r})"
         )
     limit = (MAX_UINT64 + 1) if allow_upper_bound else MAX_UINT64
     if not (0 <= k <= limit):
-        raise ParameterServerError(
+        raise InvalidArgument(
             f"Key {k} is out of uint64 bounds [0, {limit}]"
         )
     
@@ -59,6 +57,11 @@ class KeySpec(ABC):
         """Return True if this specification targets zero keys."""
         return len(self) == 0
 
+    @property
+    def size(self) -> int:
+        """Return the number of keys as a 64-bit unsigned integer."""
+        return len(self)
+
 @dataclass(frozen=True)
 class KeyRange(KeySpec):
     """Contiguous, half-open range ``[begin, end)`` -- the *dense* form of a key specification."""
@@ -70,7 +73,7 @@ class KeyRange(KeySpec):
         validate_uint64(self.start)
         validate_uint64(self.end, allow_upper_bound=True)
         if self.start > self.end:
-            raise ParameterServerError(f"Start {self.start} cannot be greater than end {self.end}")
+            raise InvalidArgument(f"Start {self.start} cannot be greater than end {self.end}. swap the bounds")
 
     def __len__(self) -> int:
         return self.end - self.start
@@ -89,26 +92,39 @@ class KeyRange(KeySpec):
         """For Part D caching, return a compact signature string for this range."""
         return f"R:{self.start}:{self.end}"
 
+    @property
+    def size(self) -> int:
+        """Return the size of the range as a 64-bit unsigned integer."""
+        return self.end - self.start
+
 
 @dataclass(frozen=True)
 class KeyList(KeySpec):
     """Explicit list of keys -- the *sparse* form."""
-    keys: tuple[int, ...]  # Immutable tuple of keys
+    keys: tuple[int, ...] = () # Store keys as a tuple for immutability and hashability 
 
     # Validate that all keys are within uint64 bounds and store them as a tuple.
-    def __post_init__(self, keys: Sequence[int]) -> None:
+    def __post_init__(self) -> None:
+        keys = self.keys
+
         if isinstance(keys, (str, bytes)):
-                raise ParameterServerError("KeyList expects a sequence of integers, not string/bytes")
+            raise InvalidArgument(
+                "KeyList expects a sequence of integers, not string/bytes"
+            )
+
         try:
             key_tuple = tuple(keys)
         except TypeError as exc:
-            raise ParameterServerError(f"KeyList requires an iterable of ints: {exc}") from exc
+            raise InvalidArgument(
+                f"KeyList requires an iterable of ints: {exc}"
+            ) from exc
 
-        for k in key_tuple:
-            validate_uint64(k)
+        for key in key_tuple:
+            validate_uint64(key)
 
-        object.__setattr__(self, "keys", key_tuple)
-        
+        object.__setattr__(self, "keys", key_tuple)     
+
+    # Return the number of keys in the list.       
     def __len__(self) -> int:
         return len(self.keys)
 
@@ -129,12 +145,15 @@ class KeyList(KeySpec):
         """Return sorted unique keys (useful for shard routing in Part C1)."""
         return sorted(set(self.keys))
 
+    @classmethod
+    def deduplicated(cls, keys: Iterable[int]) -> "KeyList":    
+        return cls(tuple(sorted(set(keys))))
+
     # Compute a 64-bit BLAKE2b digest over the key sequence for Part D key caching.
-    """
     def signature(self) -> str:
-        Compute a 64-bit BLAKE2b digest over the key sequence for Part D key caching.
+        """Compute a 64-bit BLAKE2b digest over the key sequence for Part D key caching."""
         hasher = hashlib.blake2b(digest_size=8)
         for k in self.keys:
             hasher.update(k.to_bytes(8, byteorder="little", signed=False))
         return f"L:{len(self.keys)}:{hasher.hexdigest()}"
-    """
+    
