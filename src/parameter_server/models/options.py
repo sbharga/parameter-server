@@ -8,10 +8,12 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+from parameter_server.exceptions import InvalidArgument
+
 class ConsistencyMode(str, Enum):
-    SEQUENTIAL = "SEQUENTIAL"
-    EVENTUAL = "EVENTUAL"
-    BOUNDED = "BOUNDED"
+    SEQUENTIAL = "SEQUENTIAL" # tau = 0
+    EVENTUAL = "EVENTUAL" # tau = infinity
+    BOUNDED = "BOUNDED" # 0 < ta < inifnity
 
 @dataclass
 class CallOptions:
@@ -22,4 +24,12 @@ class CallOptions:
     compress: str = "NONE"
 
 # will add data class for different communications for part D
+    def __post_init__(self) -> None:
+        if not isinstance(self.consistency, ConsistencyMode):
+            try:
+                self.consistency = ConsistencyMode(self.consistency)
+            except ValueError:
+                raise InvalidArgument(
+                    f"Invalid consistency mode: {self.consistency!r}"
+                ) from None
 

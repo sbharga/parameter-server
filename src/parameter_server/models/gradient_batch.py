@@ -18,7 +18,7 @@ from dataclasses import dataclass
 import math
 from typing import Sequence
 
-from parameter_server.exceptions import InvalidArgumentError
+from parameter_server.exceptions import InvalidArgument
 from parameter_server.models.keys import KeySpec
 from parameter_server.models.task_id import TaskId
 
@@ -52,34 +52,36 @@ class GradientBatch:
     iteration: int = 0
 
     def __post_init__(self) -> None:
+        # Validate that task_id is a TaskId and keys is a KeySpec.
         if not isinstance(self.task_id, TaskId):
-            raise InvalidArgumentError(
+            raise InvalidArgument(
                 f"task_id must be a TaskId, got {type(self.task_id).__name__}"
             )
         if not isinstance(self.keys, KeySpec):
-            raise InvalidArgumentError(
+            raise InvalidArgument(
                 f"keys must be a KeyRange or KeyList, got {type(self.keys).__name__}"
             )
 
         # Validate that the width is a positive integer and that the values list matches the expected length.
         if isinstance(self.width, bool) or not isinstance(self.width, int) or self.width < 1:
-            raise InvalidArgumentError(
+            raise InvalidArgument(
                 f"GradientBatch width must be an integer >= 1, got {self.width!r}"
             )
 
         # Validate that the iteration is a non-negative integer.
         if isinstance(self.iteration, bool) or not isinstance(self.iteration, int) or self.iteration < 0:
-            raise InvalidArgumentError(
+            raise InvalidArgument(
                 f"GradientBatch iteration must be a non-negative integer, got {self.iteration!r}"
             )
 
         if isinstance(self.values, (str, bytes)) or not isinstance(self.values, Sequence):
-            raise InvalidArgumentError("GradientBatch values must be a sequence of floats")
+            raise InvalidArgument("GradientBatch values must be a sequence of floats")
 
+        # Validate that the length of the values list matches the expected length based on the number of keys and the width.
         expected_len = len(self.keys) * self.width
         actual_len = len(self.values)
         if actual_len != expected_len:
-            raise InvalidArgumentError(
+            raise InvalidArgument(
                 f"Push length mismatch: received {actual_len} floats, but target has "
                 f"{len(self.keys)} keys with width={self.width} (expected {expected_len} floats)"
             )
@@ -88,13 +90,13 @@ class GradientBatch:
         clean_values: list[float] = []
         for idx, val in enumerate(self.values):
             if isinstance(val, bool) or not isinstance(val, (int, float)):
-                raise InvalidArgumentError(
-                    f"Gradient value at index {idx} is not a number: {val!r}"
+                raise InvalidArgument(
+                    f"Gradient value at index {idx} is not a number: {val!r}, must be finite"
                 )
             f_val = float(val)
             if not math.isfinite(f_val):
-                raise InvalidArgumentError(
-                    f"Gradient value at index {idx} must be finite (got {f_val})"
+                raise InvalidArgument(
+                    f"Gradient value at index {idx} must be finite (got {f_val}), must be finite"
                 )
             clean_values.append(f_val)
 
