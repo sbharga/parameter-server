@@ -36,11 +36,12 @@ class TestWeightStorePush:
         # 5.2: push error INVALID_ARGUMENT (length mismatch)[cite: 11]
         keys = KeyList([1])
         
-        # Test width mismatch
+        # Test width mismatch: a valid width-3 batch pushed to a width-2 store
+        batch = GradientBatch(
+            task_id=TaskId(1, 1), keys=keys, values=[10.0, 20.0, 30.0], width=3, iteration=1
+        )
         with pytest.raises(InvalidArgument, match="does not match WeightStore width"):
-            GradientBatch(
-                task_id=TaskId(1, 1), keys=keys, values=[10.0, 20.0, 30.0], width=3, iteration=1
-            )
+            store.push(batch)
             
         # Test length mismatch
         with pytest.raises(InvalidArgument, match="Push length mismatch"):
