@@ -1,7 +1,4 @@
-"""Task identifiers.
-
-Coursework reference (section 5.2):
-
+"""
     type WorkerId = uint32
     type TaskId   = (WorkerId, uint64)   # unique per worker; for idempotence
 

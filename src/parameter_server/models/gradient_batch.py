@@ -1,13 +1,5 @@
 """``GradientBatch``: one push, validated and snapshotted, ready for the store.
 
-Coursework reference
---------------------
-* A1: "The server aggregates pushed values (sum) and applies a configurable
-  update rule."
-* Section 5.2: push errors -- ``INVALID_ARGUMENT (length mismatch)``.
-* Lecture: values are positional, so the batch carries only the key *spec*, not
-  a per-value key.
-
 Validation for weights is done here rather than in the weight store because the store trusts 
 that a ``GradientBatch`` is well-formed, making the weight store simpler and more efficient.  
 The store only checks things that depend on the store itself (its width).  A malformed push fails at submission time, 
@@ -25,26 +17,6 @@ from parameter_server.models.task_id import TaskId
 
 @dataclass(frozen=True)
 class GradientBatch:
-    """The payload of one push.
-
-    Layout matches ``Values``: the gradient for the i-th key is
-    ``values[i*width:(i+1)*width]``.
-
-    Validation performed on construction
-    ------------------------------------
-    * ``task_id`` is a ``TaskId`` and ``keys`` is a ``KeySpec``.
-    * ``width >= 1``; ``iteration >= 0``.
-    * ``len(values) == len(keys) * width`` (the spec's length-mismatch error).
-    * every value is a real, **finite** number.  A NaN/inf gradient is almost
-      always a worker bug, and once added it would poison the weight for ever.
-      (If your X3 instability experiment overflows to inf, lower eta rather
-      than relaxing this -- a diverged run is already visible in
-      ``dist_to_target``.)
-    * ``values`` is **copied**.  The API is asynchronous and a push may wait on
-      dependencies, so the caller is free to overwrite its own buffer the
-      moment ``push`` returns; the batch must not alias it.
-    """
-
     task_id: TaskId
     keys: KeySpec
     values: list[float]
