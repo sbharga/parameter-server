@@ -19,6 +19,8 @@ from parameter_server.models.task_id import TaskId
 # data is just one long flat array of numbers (weights). there has to be a way to know how many numbers belong to each key, so we have the width field.
 # len(data)=len(keys)*width
 
+# Example of Values: Values(keys=[1, 2, 3], data=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6], width=2) means that key 1 has weights [0.1, 0.2], key 2 has weights [0.3, 0.4], and key 3 has weights [0.5, 0.6].
+
 @dataclass(frozen=True)
 class Values:
     keys: list[int] # list of keys

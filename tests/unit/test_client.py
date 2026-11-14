@@ -97,3 +97,18 @@ class TestClient:
         client.register_update_rule(add_update_rule)
         client.push(2, [3.0]).wait(WAIT_MS)
         assert client.pull(2).wait(WAIT_MS).data == pytest.approx([3.0 * LR])
+
+    # simple test for pulling keys 10,20 and 30, pushing values to them, and checking the updated values
+    def test_pull_push_multiple_keys(self, client):
+        # Pull initial values for keys 10, 20, 30
+        pull_handle = client.pull([10, 20, 30])
+        initial_values = pull_handle.wait(WAIT_MS).data
+        assert initial_values == [0.0, 0.0, 0.0]  # Assuming default value is 0.0
+
+        # Push new values to keys 10, 20, 30
+        push_handle = client.push([10, 20, 30], [1.0, 2.0, 3.0])
+        push_handle.wait(WAIT_MS)
+
+        # Pull again to check updated values
+        updated_values = client.pull([10, 20, 30]).wait(WAIT_MS).data
+        assert updated_values == pytest.approx([-LR * val for val in [1.0, 2.0, 3.0]])

@@ -49,7 +49,8 @@ class WeightStore:
         self._weights: dict[int, list[float]] = {}
         self._clock: dict[int, int] = {}  # worker_id -> latest iteration applied - not sure about this
         self._max_keys = max_keys
-        self._lock = threading.RLock() # not sure about this
+        # allows the same thread to acquire the lock multiple times without causing a deadlock
+        self._lock = threading.RLock() # used to protect access to the weights, clock, and applied pushes
 
 
 
@@ -73,7 +74,7 @@ class WeightStore:
     @learning_rate.setter
     def learning_rate(self, value: float) -> None:
         checked = self._check_learning_rate(value)
-        with self._lock:
+        with self._lock: # only one thread can change the learning rate at a time
             self._learning_rate = checked
 
     @staticmethod
@@ -105,11 +106,11 @@ class WeightStore:
     @property
     def stored_key_count(self) -> int:
         """Number of keys that have actually been written (not the key-space size)."""
-        with self._lock:
+        with self._lock: # only one thread can read the weights at a time
             return len(self._weights)
 
     def clock_snapshot(self) -> dict[int, int]:
-        with self._lock:
+        with self._lock: # only one thread can read the clock at a time
             return dict(self._clock)
 
     # ------------------------------------------------------------------
@@ -151,11 +152,11 @@ class WeightStore:
         Result is an independent copy of the weights plus snapshot of the clock, so the caller can mutate it without affecting the store.
         """
 
-        keys = self._check_keys(keys) # 
+        keys = self._check_keys(keys)
         key_list = keys.to_keys() # materialize the keys into a list
         default_row = [self._default_value] * self._width
         data: list[float] = []
-        with self._lock:
+        with self._lock: # only one thread can read the weights at a time
             weights = self._weights
             for key in key_list:
                 row = weights.get(key)
@@ -190,7 +191,7 @@ class WeightStore:
 
         aggregated_gradients = batch.aggregate_by_key()
 
-        with self._lock:
+        with self._lock: # only one thread can apply a push at a time
             # 1. Idempotent check: if the task id has already been applied, return the original ack with duplicate=True
            # if batch.task_id in self._applied_pushes():
             #    original_ack = self._applied_pushes()[batch.task_id]

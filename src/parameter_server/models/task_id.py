@@ -71,7 +71,7 @@ class TaskIdGenerator:
 
     # Generates the next unique TaskId for this worker, ensuring thread safety and
     def next_id(self) -> TaskId:
-        with self.lock:
+        with self.lock: # ensures one thread completes the increment and creation of a TaskId before another thread can enter this block, preventing race conditions.
             if self.sequence_number >= MAX_UINT64:
                 raise ParameterServerError(f"Sequence number exceeded maximum value {MAX_UINT64}")
             task_id = TaskId(self.worker_id, self.sequence_number)

@@ -146,7 +146,7 @@ class KeyList(KeySpec):
         return sorted(set(self.keys))
 
     @classmethod
-    def deduplicated(cls, keys: Iterable[int]) -> "KeyList":    
+    def deduplicated(cls, keys: Iterable[int]) -> "KeyList": # Return a new KeyList with unique keys, sorted for deterministic ordering.
         return cls(tuple(sorted(set(keys))))
 
     # Compute a 64-bit BLAKE2b digest over the key sequence for Part D key caching.

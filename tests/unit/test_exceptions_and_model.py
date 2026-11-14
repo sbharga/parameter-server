@@ -286,6 +286,17 @@ class TestGradientBatch:
         with pytest.raises(InvalidArgument, match="must be finite"):
             GradientBatch(task_id=task_id, keys=keys, values=values, width=1)   
 
+
+    # test for normal Gradient batch 
+    def test_valid_gradient_batch(self):
+        task_id = TaskId(0, 1)
+        keys = KeyList([1, 2])
+        values = [0.1, 0.2, 0.3, 0.4]  # length 4, width=2 and keys=2 expects length 4
+        batch = GradientBatch(task_id=task_id, keys=keys, values=values, width=2)
+        assert len(batch.keys) == 2 and len(batch.values) == 4
+        assert batch.row(0) == [0.1, 0.2]
+        assert batch.row(1) == [0.3, 0.4]
+
     def test_snapshots_caller_buffer(self):
         task_id = TaskId(0, 1)
         keys = KeyList([1])
@@ -361,6 +372,21 @@ class TestWeightStorePull:
         values = store.pull(keys)
         assert len(values.data) == 0
         assert values.width == 2
+
+    def test_correct_inputs_and_clock_snapshot(self, store):
+        # Push some values to set up the clock
+        batch = GradientBatch(
+            task_id=TaskId(1, 1),
+            keys=KeyList([1]),
+            values=[10.0, 20.0],
+            width=2,
+            iteration=1,
+        )
+        store.push(batch)
+
+        # Pull the same key and check the clock snapshot
+        values = store.pull(KeyList([1]))
+        assert values.data == [-1.0, -2.0]
 
 class TestWeightStorePush:
     def test_width_and_length_validation(self, store):
@@ -439,7 +465,7 @@ class TestWeightStorePush:
 
 class TestWeightStoreConcurrency:
     def test_concurrent_pushes_not_lost(self, store):
-        # A1: Concurrent pushes to one key must not be lost or corrupted[cite: 7]
+        # A1: Concurrent pushes to one key must not be lost or corrupted
         num_threads = 50
         
         def push_worker(seq: int):
