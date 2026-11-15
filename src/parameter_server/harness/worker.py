@@ -27,16 +27,16 @@ for t in 1..T:
 
 import time
 from parameter_server.client import ParameterServerClient, TaskHandle
-from harness.config import ExperimentConfig
-from harness.metrics import (
+from parameter_server.harness.config import ExperimentConfig
+from parameter_server.harness.metrics import (
     ConvergenceRecord,
     IterationRecord,
     MetricsCollector,
     OpRecord,
     estimate_wire_bytes,
 )
-from harness.oracle import l2_distance
-from harness.workload import WorkloadGenerator
+from parameter_server.harness.oracle import l2_distance
+from parameter_server.harness.workload import WorkloadGenerator
 from parameter_server.models.keys import KeyRange
 
 class Observer:

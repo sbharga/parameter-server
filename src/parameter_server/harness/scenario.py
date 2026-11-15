@@ -7,16 +7,14 @@
 
 # ScenarioEngine is a thread that runs in the background and executes the scenario events at the right time, while the main thread runs the workers and servers.
 
-import argparse
 import threading
-from concurrent.futures import ThreadPoolExecutor
 import time
 
-from harness.cluster import ClusterHandle
-from harness.config import ExperimentConfig, load_config, ScenarioEvent
-from harness.metrics import MetricsCollector, EventRecord
-from harness.worker import Observer, WorkerEmulator
-from harness.workload import WorkloadGenerator
+from parameter_server.harness.cluster import ClusterHandle
+from parameter_server.harness.config import ScenarioEvent
+from parameter_server.harness.metrics import MetricsCollector, EventRecord
+from parameter_server.harness.worker import WorkerEmulator
+
 
 class ScenarioEngine:
     """Fires timed or iteration-triggered events against the cluster (Section 5.6)."""
