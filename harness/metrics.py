@@ -37,3 +37,17 @@ class EventRecord:
     action: str
     args: str
     outcome: str
+
+# Calculate the p-th percentile of a list of values.
+def _pct(vals: list[float], p: float) -> float:
+    if not vals:
+        return 0.0
+    s = sorted(vals)
+    idx = int(round((len(s) - 1) * (p / 100.0)))
+    return s[idx]
+
+
+class MetricsCollector:
+    """Section 5.7: Collects records and writes CSVs + summary.json."""
+
+    
