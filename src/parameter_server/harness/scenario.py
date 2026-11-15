@@ -74,15 +74,40 @@ class ScenarioEngine:
             elif action == "kill_worker":
                 self.workers[int(ev.target)].killed = True  # type: ignore[arg-type]
             elif action == "add_server":
-                self.cluster.add_server()
+                for _ in range(max(1, ev.count)):
+                    self.cluster.add_server()
+            elif action == "add_worker":
+                for _ in range(max(1, ev.count)):
+                    new_id = max(self.workers.keys(), default=0) + 1
+                    w = WorkerEmulator(
+                        worker_id=new_id,
+                        client=self.cluster.connect(worker_id=new_id),
+                        config=next(iter(self.workers.values())).config,
+                        workload=next(iter(self.workers.values())).workload,
+                        metrics=self.metrics,
+                    )
+                    self.workers[new_id] = w
+                    threading.Thread(target=w.run, daemon=True).start()
             elif action == "remove_server":
                 self.cluster.remove_server(int(ev.target))  # type: ignore[arg-type]
             elif action == "delay_link":
                 self.cluster.link(ev.a, ev.b, delay_ms=ev.ms, jitter_ms=ev.jitter_ms)
             elif action == "drop_link":
                 self.cluster.link(ev.a, ev.b, drop_p=ev.p)
+            elif action == "partition" and ev.groups and len(ev.groups) >= 2:
+                for a in ev.groups[0]:
+                    for b in ev.groups[1]:
+                        self.cluster.link(a, b, drop_p=1.0)
+
+                def _heal() -> None:
+                    for a in ev.groups[0]:  # type: ignore[index]
+                        for b in ev.groups[1]:  # type: ignore[index]
+                            self.cluster.link(a, b, drop_p=0.0)
+
+                threading.Timer(ev.duration_s, _heal).start()
         except Exception as e:
             outcome = f"ERROR: {e}"
+
 
         self.metrics.record_event(
             EventRecord(

@@ -68,18 +68,20 @@ class WorkerEmulator:
     """Runs T iterations of pull -> sleep -> push."""
 
     def __init__(
-        self,
-        worker_id: int,
-        client: ParameterServerClient,
-        config: ExperimentConfig,
-        workload: WorkloadGenerator,
-        metrics: MetricsCollector,
+            self,
+            worker_id: int,
+            client: ParameterServerClient,
+            config: ExperimentConfig,
+            workload: WorkloadGenerator,
+            metrics: MetricsCollector,
+            observer: Observer | None = None,
     ):
         self.worker_id = worker_id
         self.client = client
         self.config = config
         self.workload = workload
         self.metrics = metrics
+        self.observer = observer
         self.rng_k = workload.worker_rng(worker_id)
 
         self.push_handles: dict[int, TaskHandle] = {}
@@ -130,11 +132,18 @@ class WorkerEmulator:
             t1 = time.perf_counter_ns()
             hq = self.client.push(hp, G, deps=[hp], iteration=t)
             self.push_handles[t] = hq
+            if mode == "sequential":
+                hq.wait()
             push_ms = (time.perf_counter_ns() - t1) / 1e6
 
             # 7. record(t, hp, hq)
             self._record(t, t_start, K, W, width, pull_ms, push_ms)
             self.current_iteration = t
+
+            # Periodically trigger observer every `observer_every` iterations (Section 5.3)
+            obs_every = self.config.output.observer_every
+            if self.observer is not None and obs_every > 0 and t % obs_every == 0:
+                self.observer.observe(iteration=t)
 
         # Ensure all async pushes finish before worker exits
         for hq in self.push_handles.values():

@@ -45,7 +45,7 @@ def run_experiment(config: ExperimentConfig) -> dict:
         observer = Observer(cluster.connect(worker_id=0), config, workload, metrics)
         observer.observe(iteration=0)
 
-        # 3. Create emulated workers (1 .. count)
+        # 3. Create emulated workers (1 .. count), passing observer to worker 1
         workers = {
             w_id: WorkerEmulator(
                 worker_id=w_id,
@@ -53,6 +53,7 @@ def run_experiment(config: ExperimentConfig) -> dict:
                 config=config,
                 workload=workload,
                 metrics=metrics,
+                observer=observer if w_id == 1 else None,
             )
             for w_id in range(1, config.workers.count + 1)
         }

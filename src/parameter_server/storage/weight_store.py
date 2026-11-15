@@ -81,7 +81,7 @@ class WeightStore:
     def _check_learning_rate(value: float) -> float:
         # check value is a float and > 0.0
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise InvalidArgument(f"learning_rate must be numeric, got {value!r}")    
+            raise InvalidArgument(f"learning_rate must be numeric, got {value!r}")
         lr = float(value)
         if not math.isfinite(lr):
             raise InvalidArgument(f"learning_rate must be finite, got {lr}")
