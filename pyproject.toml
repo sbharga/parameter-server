@@ -7,7 +7,7 @@ authors = [
     { name = "sbharga", email = "70454918+sbharga@users.noreply.github.com" }
 ]
 requires-python = ">=3.13"
-dependencies = []
+dependencies = ["pyyaml>=6.0.0"]
 
 [project.scripts]
 parameter-server = "parameter_server:main"
@@ -23,5 +23,4 @@ testpaths = ["tests"]
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
-    "pyyaml>=6.0.0"
 ]
