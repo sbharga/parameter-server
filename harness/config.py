@@ -32,7 +32,7 @@ class ModelConfig:
     value_width: int = 1
     init: str = "zeros"
     learning_rate: float = 0.01
-    target: TargetDistConfig = TargetDistConfig()
+    target: TargetDistConfig = field(default_factory=TargetDistConfig)
 
 @dataclass(frozen=True)
 class ComputeDistConfig:
@@ -49,8 +49,8 @@ class StragglerConfig:
 class WorkersConfig:
     count: int = 1
     iterations: int = 100
-    compute_ms: ComputeDistConfig = ComputeDistConfig()
-    stragglers: StragglerConfig = StragglerConfig()
+    compute_ms: ComputeDistConfig = field(default_factory=ComputeDistConfig)
+    stragglers: StragglerConfig = field(default_factory=StragglerConfig)
 
 @dataclass(frozen=True)
 class AccessConfig:
@@ -70,26 +70,72 @@ class ScenarioTrigger:
     time_s: float | None = None
     iteration: int | None = None
 
-@dataclass(frozen=True)
+@dataclass
 class ScenarioEvent:
     at: ScenarioTrigger
     action: str # kill_server, kill_worker, add_server, add_worker, remove_server, delay_link, drop_link, partition
     target: int | str | None = None
+    count: int = 1
+    a: int | str | None = None
+    b: int | str | None = None
+    ms: float = 0.0
+    jitter_ms: float = 0.0
+    p: float = 0.0
+    groups: list | None = None
+    duration_s: float = 0.0
 
 @dataclass(frozen=True)
 class OutputConfig:
     dir: str = "results/run1"
     observer_every: int = 10
 
-@dataclass(frozen=True)
+@dataclass
 class ExperimentConfig:
-    experiment: str
-    seed: int
-    cluster: ClusterConfig
-    consistency: ConsistencyConfig
-    model: ModelConfig
-    workers: WorkersConfig
-    access: AccessConfig
-    gradient: GradientConfig
-    scenario: list[ScenarioEvent]
-    output: OutputConfig
+    experiment: str = "default"
+    seed: int = 42
+    cluster: ClusterConfig = field(default_factory=ClusterConfig)
+    consistency: ConsistencyConfig = field(default_factory=ConsistencyConfig)
+    model: ModelConfig = field(default_factory=ModelConfig)
+    workers: WorkersConfig = field(default_factory=WorkersConfig)
+    access: AccessConfig = field(default_factory=AccessConfig)
+    gradient: GradientConfig = field(default_factory=GradientConfig)
+    scenario: list[ScenarioEvent] = field(default_factory=list)
+    output: OutputConfig = field(default_factory=OutputConfig)
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "ExperimentConfig":
+        m = dict(d.get("model", {}))
+        m["target"] = TargetDistConfig(**m.get("target", {}))
+
+        w = dict(d.get("workers", {}))
+        w["compute_ms"] = ComputeDistConfig(**w.get("compute_ms", {}))
+        w["stragglers"] = StragglerConfig(**w.get("stragglers", {}))
+
+        events = [
+            ScenarioEvent(at=ScenarioTrigger(**ev["at"]), **{k: v for k, v in ev.items() if k != "at"})
+            for ev in d.get("scenario", [])
+        ]
+
+        return cls(
+            experiment=d.get("experiment", "default"),
+            seed=d.get("seed", 42),
+            cluster=ClusterConfig(**d.get("cluster", {})),
+            consistency=ConsistencyConfig(**d.get("consistency", {})),
+            model=ModelConfig(**m),
+            workers=WorkersConfig(**w),
+            access=AccessConfig(**d.get("access", {})),
+            gradient=GradientConfig(**d.get("gradient", {})),
+            scenario=events,
+            output=OutputConfig(**d.get("output", {})),
+        )
+
+
+def load_config(path: str | Path) -> ExperimentConfig:
+    p = Path(path)
+    text = p.read_text(encoding="utf-8")
+    if p.suffix == ".json":
+        data = json.loads(text)
+    else:
+        import yaml  # pip install pyyaml (or uv add pyyaml)
+        data = yaml.safe_load(text)
+    return ExperimentConfig.from_dict(data)
