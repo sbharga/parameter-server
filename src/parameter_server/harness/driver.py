@@ -82,7 +82,10 @@ def run_experiment(config: ExperimentConfig) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run Part B Harness")
-    parser.add_argument("--config", default="configs/x1_aggregation_oracle.yaml")
+    parser.add_argument(
+        "--config",
+        default="configs\\x1_aggregation_correctness.yaml",
+    )
     args = parser.parse_args()
 
     config = load_config(args.config)

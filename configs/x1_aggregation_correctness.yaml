@@ -1,0 +1,24 @@
+experiment: x1_correctness
+seed: 42
+cluster: { servers: 1, replication: 0 }
+consistency: { mode: sequential, tau: 0 }
+model:
+  num_keys: 10000
+  value_width: 1
+  init: zeros
+  learning_rate: 0.05
+  target: { dist: normal, mean: 0.0, std: 1.0 }
+workers:
+  count: 4
+  iterations: 50
+  compute_ms: { dist: lognormal, median: 5.0, sigma: 0.2 }
+  stragglers: { fraction: 0.0, slowdown: 1.0 }
+access:
+  mode: dense
+  range_size: 10000
+  keys_per_iter: 10000
+  zipf_s: 1.1
+  scatter: true
+gradient: { type: target_diff, noise_std: 0.0 }
+scenario: []
+output: { dir: results/x1, observer_every: 5 }
