@@ -1,0 +1,194 @@
+import threading
+from concurrent import futures
+
+import grpc
+from google.protobuf import empty_pb2
+
+from parameter_server import (
+    Ack,
+    DependencyFailed,
+    InvalidArgument,
+    TaskId,
+    TaskRecord,
+    Timeout,
+    Unavailable,
+    Values,
+)
+from parameter_server.core.server_core import ServerCore
+from parameter_server.grpc import parameter_server_pb2, parameter_server_pb2_grpc
+from parameter_server.grpc.conversion import (
+    ack_to_proto,
+    key_spec_from_proto,
+    key_spec_to_proto,
+    values_from_proto,
+    task_id_from_proto,
+    task_id_to_proto,
+    values_to_proto,
+)
+
+
+class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer):
+    def __init__(self, core: ServerCore, grpc_server: grpc.Server | None = None):
+        self.core = core
+        self._grpc_server = grpc_server
+        self.records: dict[TaskId, TaskRecord] = {}
+        self.records_lock = threading.Lock()
+
+    def SubmitPull(self, request, context):
+        try:
+            # convert protobuf messages to python models
+            task_id = task_id_from_proto(request.task_id)
+            keys = key_spec_from_proto(request.keys)
+            dependencies = [task_id_from_proto(dep) for dep in request.dependencies]
+            record = self.core.submit_pull(task_id, keys, dependencies)
+        # handle exceptions and abort the gRPC call with appropriate status codes
+        except InvalidArgument as exc:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+        except Unavailable as exc:
+            context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+        except Exception as exc:
+            context.abort(grpc.StatusCode.INTERNAL, str(exc))
+
+        # store the record in the records dictionary with thread safety
+        with self.records_lock:
+            self.records[task_id] = record
+
+        # return a SubmitResponse with the task_id converted to protobuf
+        return parameter_server_pb2.SubmitResponse(
+            task_id=task_id_to_proto(task_id)
+        )
+
+    def SubmitPush(self, request, context):
+        try:
+            # convert protobuf messages to python models
+            task_id = task_id_from_proto(request.task_id)
+            keys = key_spec_from_proto(request.keys)
+            values_list = list(request.values)
+            dependencies = [task_id_from_proto(dep) for dep in request.dependencies]
+            record = self.core.submit_push(
+                task_id, keys, values_list, dependencies, request.iteration
+            )
+        # handle exceptions and abort the gRPC call with appropriate status codes
+        except InvalidArgument as exc:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+        except Unavailable as exc:
+            context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+        except Exception as exc:
+            context.abort(grpc.StatusCode.INTERNAL, str(exc))
+
+        # store the record in the records dictionary with thread safety
+        with self.records_lock:
+            self.records[task_id] = record
+
+        # return a SubmitResponse with the task_id converted to protobuf
+        return parameter_server_pb2.SubmitResponse(
+            task_id=task_id_to_proto(task_id)
+        )
+
+    def Wait(self, request, context):
+        # convert protobuf messages to python models
+        task_id = task_id_from_proto(request.task_id)
+
+        # retrieve the TaskRecord from the records dictionary with thread safety
+        with self.records_lock:
+            record = self.records.get(task_id)
+
+        # if the record is not found, abort the gRPC call with NOT_FOUND status
+        if record is None:
+            context.abort(grpc.StatusCode.NOT_FOUND, f"unknown task id {task_id}")
+
+        # determine the timeout in milliseconds, if specified in the request
+        timeout_ms = (
+            request.timeout_ms.value
+            if request.HasField("timeout_ms")
+            else None
+        )
+
+        # wait for the task to complete and handle exceptions, aborting the gRPC call with appropriate status codes
+        try:
+            result = record.wait(timeout_ms)
+        except Timeout as exc:
+            context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, str(exc))
+        except DependencyFailed as exc:
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+        except InvalidArgument as exc:
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+        except Unavailable as exc:
+            context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+        except Exception as exc:
+            context.abort(grpc.StatusCode.INTERNAL, str(exc))
+
+        # convert the result to a protobuf message and return a WaitResponse
+        if isinstance(result, Values):
+            return parameter_server_pb2.WaitResponse(values=values_to_proto(result))
+        if isinstance(result, Ack):
+            return parameter_server_pb2.WaitResponse(ack=ack_to_proto(result))
+
+        # if the result type is unexpected, abort the gRPC call with INTERNAL status
+        context.abort(
+            grpc.StatusCode.INTERNAL,
+            f"unexpected task result type: {type(result).__name__}",
+        )
+
+    # Status and Shutdown methods are added to the ParameterServerServicer class to handle status queries and server shutdown requests.
+
+    def Status(self, request, context):
+        task_id = task_id_from_proto(request.task_id)
+
+        with self.records_lock:
+            record = self.records.get(task_id)
+
+        if record is None:
+            context.abort(grpc.StatusCode.NOT_FOUND, f"unknown task id {task_id}")
+
+        status_str = (
+            record.status.name
+            if hasattr(record.status, "name")
+            else str(record.status)
+        )
+        return parameter_server_pb2.StatusResponse(status=status_str)
+
+    def Shutdown(self, request, context):
+        self.core.shutdown(wait=True)
+        if self._grpc_server is not None:
+            self._grpc_server.stop(grace=1)
+        return empty_pb2.Empty()
+
+
+# The `serve` function initializes and starts the gRPC server, setting up the `ParameterServerServicer` to handle incoming
+# requests. It listens on the specified address and waits for termination, ensuring that the server core is properly
+# shut down when the server stops.
+def serve(
+    address: str = "127.0.0.1:50051",
+    core: ServerCore | None = None,
+) -> None:
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=8))
+    server_core = core or ServerCore()
+
+    parameter_server_pb2_grpc.add_ParameterServerServicer_to_server(
+        ParameterServerServicer(server_core, grpc_server=server),
+        server,
+    )
+
+    server.add_insecure_port(address)
+    server.start()
+    print(f"Parameter server started on {address}")
+
+    try:
+        server.wait_for_termination()
+    finally:
+        server_core.shutdown(wait=True)
+        server.stop(grace=5)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Run a gRPC Parameter Server node.")
+    parser.add_argument("--address", default="127.0.0.1:50051")
+    parser.add_argument("--width", type=int, default=1)
+    parser.add_argument("--learning-rate", type=float, default=0.01)
+    args = parser.parse_args()
+
+    core = ServerCore(width=args.width, learning_rate=args.learning_rate)
+    serve(address=args.address, core=core)

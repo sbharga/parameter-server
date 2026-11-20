@@ -1,0 +1,86 @@
+syntax = "proto3";
+package parameter_server.v1;
+
+import "google/protobuf/empty.proto";
+
+service ParameterServer {
+  rpc SubmitPull(PullRequest) returns (SubmitResponse);
+  rpc SubmitPush(PushRequest) returns (SubmitResponse);
+  rpc Wait(WaitRequest) returns (WaitResponse);
+  rpc Status(StatusRequest) returns (StatusResponse);
+  rpc Shutdown(google.protobuf.Empty) returns (google.protobuf.Empty);
+}
+
+message TaskId {
+  uint32 worker_id = 1;
+  uint64 sequence_number = 2;
+}
+
+message KeyRange {
+  uint64 start = 1;
+  uint64 end = 2;
+}
+
+message KeyList {
+  repeated uint64 keys = 1;
+}
+
+message KeySpec {
+  oneof kind {
+    KeyRange range = 1;
+    KeyList list = 2;
+  }
+}
+
+message PullRequest {
+  TaskId task_id = 1;
+  KeySpec keys = 2;
+  repeated TaskId dependencies = 3;
+}
+
+message PushRequest {
+  TaskId task_id = 1;
+  KeySpec keys = 2;
+  repeated double values = 3;
+  repeated TaskId dependencies = 4;
+  uint64 iteration = 5;
+}
+
+message SubmitResponse {
+  TaskId task_id = 1;
+}
+
+message Values {
+  repeated uint64 keys = 1;
+  repeated double data = 2;
+  uint32 width = 3;
+  map<uint64, uint64> clock = 4;
+}
+
+message Ack {
+  TaskId task_id = 1;
+  map<uint64, uint64> clock = 2;
+  bool duplicate = 3;
+}
+
+import "google/protobuf/wrappers.proto";
+
+message WaitRequest {
+  TaskId task_id = 1;
+  google.protobuf.UInt32Value timeout_ms = 2;
+}
+
+message WaitResponse {
+  oneof result {
+    Values values = 1;
+    Ack ack = 2;
+  }
+}
+
+message StatusRequest {
+  TaskId task_id = 1;
+}
+
+message StatusResponse {
+  string status = 1;
+}

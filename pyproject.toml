@@ -7,7 +7,9 @@ authors = [
     { name = "sbharga", email = "70454918+sbharga@users.noreply.github.com" }
 ]
 requires-python = ">=3.13"
-dependencies = ["pyyaml>=6.0.0"]
+dependencies = ["pyyaml>=6.0.0",
+                "grpcio>=1.76",
+                "grpcio-tools>=1.76",]
 
 [project.scripts]
 parameter-server = "parameter_server:main"

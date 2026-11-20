@@ -2,79 +2,183 @@
 
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
-from dataclasses import dataclass
-import random
-import threading
+import socket
+import subprocess
+import sys
 import time
-from typing import Iterable, Sequence
 
-from parameter_server.core.operations import UpdateRule, sgd_update_rule
-from parameter_server.core.server_core import ServerCore
-from parameter_server.exceptions import InvalidArgument, Timeout, Unavailable
-from parameter_server.models.keys import KeyList, KeyRange, KeySpec
-from parameter_server.models.task_id import TaskId
-from parameter_server.models.values import Ack, Values
-from parameter_server.tasks.task import TaskRecord
+import grpc
+from google.protobuf import empty_pb2
+
 from parameter_server.client import ParameterServerClient
-# Define NodeId as an alias for int to represent the ID of a node in the cluster.
+from parameter_server.grpc.client import GrpcServerProxy
+from parameter_server.models.keys import KeyRange
+
 NodeId = int
 
 
-# current implementation will spawn in instances in memory, but when grpc is implemented, this will spawn in separate processes and communicate over grpc
-class ClusterHandle:
-    """Manages local ServerCore nodes, range partitioning, replication, and fault injection."""
+def _find_free_port(host: str = "127.0.0.1") -> int:
+    """Ask the OS for an unused localhost port to avoid collisions between runs."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind((host, 0))
+        return s.getsockname()[1]
 
-    def __init__(self, servers: int, replication: int, num_keys: int, width: int, lr: float):
-        self.servers = servers
+
+class ClusterHandle:
+    """Manages gRPC server processes, ownership map, and fault injection."""
+
+    def __init__(
+        self,
+        servers: int,
+        replication: int,
+        num_keys: int,
+        width: int,
+        lr: float,
+    ):
         self.replication = replication
         self.num_keys = num_keys
-        # Part A: single-node ServerCore. (In Parts C-F, replace with ServerManager process)
-        self.core = ServerCore(width=width, learning_rate=lr)
-        self.alive = True
-        self.links = {}  # (a, b) -> (delay_ms, jitter_ms, drop_p)
+        self.width = width
+        self.lr = lr
+
+        self.processes: dict[NodeId, subprocess.Popen] = {}
+        self.addresses: dict[NodeId, str] = {}
+        self.proxies: dict[NodeId, GrpcServerProxy] = {}
+        self.links: dict[tuple[NodeId, NodeId], tuple[float, float, float]] = {}
+        self._next_node_id: NodeId = 0
+
+        for _ in range(servers):
+            self._spawn_server()
+
+    def _spawn_server(self) -> NodeId:
+        """Spawn a single gRPC parameter server process and wait until it is ready."""
+        node_id = self._next_node_id
+        self._next_node_id += 1
+
+        port = _find_free_port()
+        address = f"127.0.0.1:{port}"
+
+        cmd = [
+            sys.executable,
+            "-m",
+            "parameter_server.grpc.server",
+            "--address",
+            address,
+            "--width",
+            str(self.width),
+            "--learning-rate",
+            str(self.lr),
+        ]
+        proc = subprocess.Popen(cmd)
+
+        try:
+            self._wait_until_ready(address, proc)
+        except Exception:
+            proc.kill()
+            proc.wait()
+            raise
+
+        self.processes[node_id] = proc
+        self.addresses[node_id] = address
+        self.proxies[node_id] = GrpcServerProxy(address)
+        return node_id
+
+    @staticmethod
+    def _wait_until_ready(
+        address: str,
+        proc: subprocess.Popen,
+        timeout_s: float = 10.0,
+    ) -> None:
+        """Block until the gRPC port accepts connections or the process crashes."""
+        deadline = time.monotonic() + timeout_s
+        channel = grpc.insecure_channel(address)
+        try:
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    raise RuntimeError(
+                        f"gRPC server process exited early with code {proc.returncode}"
+                    )
+                try:
+                    grpc.channel_ready_future(channel).result(timeout=0.25)
+                    return
+                except grpc.FutureTimeoutError:
+                    continue
+            raise TimeoutError(
+                f"gRPC server at {address} did not become ready within {timeout_s}s"
+            )
+        finally:
+            channel.close()
 
     @classmethod
     def start(cls, servers: int = 1, replication: int = 0, opts=None) -> ClusterHandle:
         """Start a new cluster with the given number of servers and replication factor."""
-        num_keys = opts.model.num_keys if opts else 1000 # Number of keys in the model
-        width = opts.model.value_width if opts else 1 # Width of each value in the model (for vector-valued models)
-        lr = opts.model.learning_rate if opts else 0.01 # Learning rate for the update rule
-        return cls(servers, replication, num_keys, width, lr) # Creates a new ClusterHandle instance with the specified number of servers, replication factor, number of keys, value width, and learning rate.
+        num_keys = opts.model.num_keys if opts else 1000
+        width = opts.model.value_width if opts else 1
+        lr = opts.model.learning_rate if opts else 0.01
+        return cls(servers, replication, num_keys, width, lr)
 
     def connect(self, worker_id: int) -> ParameterServerClient:
-        """Connect a client to the parameter server."""
-        return ParameterServerClient(self.core, worker_id=worker_id)
+        """Connect a client to the parameter server via gRPC."""
+        if 0 not in self.addresses:
+            raise RuntimeError("No active server available to connect to.")
+        # Give each client its own GrpcServerProxy channel to node 0 (Stage 1)
+        proxy = GrpcServerProxy(self.addresses[0])
+        return ParameterServerClient(proxy, worker_id=worker_id)
 
-    # marks node_id as dead and calls node.shutdown(wait=False).
-    # Immediately promotes its first alive replica to master in the ownership map so requests go to the new master
-    def kill(self, node: NodeId) -> None:           # Abrupt termination (SIGKILL)
-        """Abruptly terminate node (SIGKILL-style)."""
-        self.alive = False
-        self.core.shutdown(wait=False)
+    def kill(self, node: NodeId) -> None:
+        """Abruptly terminate a server process (SIGKILL-style)."""
+        proc = self.processes.pop(node, None)
+        if proc is not None and proc.poll() is None:
+            proc.kill()
+            proc.wait()
 
-    # Spawns a new ServerCode node, picks largest active KeyRange partition, splits it in half [start, mid), [mid, end),
-    # copies the [mid, end) weights from the old owner to the new server, and updates ownership map
-    def add_server(self) -> int:
-        """Join under load."""
-        self.servers += 1
-        return self.servers - 1
+        proxy = self.proxies.pop(node, None)
+        if proxy is not None:
+            proxy.close()
 
-    # copies all weights owned by node_id to a neighbour server, merges the ownership range, and shuts down node_id
-    def remove_server(self, node: int) -> None:
-        """Graceful leave."""
-        self.servers -= 1
+        self.addresses.pop(node, None)
 
-    # stores a link impairment rule in a thread-safe dictionary
-    def link(self, a, b, delay_ms: float = 0.0, jitter_ms: float = 0.0, drop_p: float = 0.0) -> None:
+    def add_server(self) -> NodeId:
+        """Spawn a new server process under load."""
+        return self._spawn_server()
+
+    def remove_server(self, node: NodeId) -> None:
+        """Gracefully shut down a server process."""
+        proxy = self.proxies.pop(node, None)
+        if proxy is not None:
+            try:
+                proxy.stub.Shutdown(empty_pb2.Empty(), timeout=2.0)
+            except grpc.RpcError:
+                pass
+            proxy.close()
+
+        proc = self.processes.pop(node, None)
+        if proc is not None:
+            try:
+                proc.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                proc.terminate()
+                proc.wait()
+
+        self.addresses.pop(node, None)
+
+    def link(
+        self,
+        a: NodeId,
+        b: NodeId,
+        delay_ms: float = 0.0,
+        jitter_ms: float = 0.0,
+        drop_p: float = 0.0,
+    ) -> None:
         """Section 5.2: Set link delay, jitter, and drop probability between nodes a and b."""
         self.links[(a, b)] = (delay_ms, jitter_ms, drop_p)
 
-    def ownership_map(self) -> list[tuple[KeyRange, int, list[int]]]:
+    def ownership_map(self) -> list[tuple[KeyRange, NodeId, list[NodeId]]]:
         """Returns a list of (KeyRange, NodeId, replicas: NodeId[]) tuples."""
-        if not self.alive:
+        if 0 not in self.processes:
             return []
         return [(KeyRange(0, self.num_keys), 0, [])]
 
     def shutdown(self) -> None:
-        self.core.shutdown(wait=True)
+        """Gracefully shut down all running server processes."""
+        for node_id in list(self.processes.keys()):
+            self.remove_server(node_id)

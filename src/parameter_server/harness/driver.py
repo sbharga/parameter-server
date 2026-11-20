@@ -84,7 +84,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run Part B Harness")
     parser.add_argument(
         "--config",
-        default="configs\\x1_aggregation_correctness.yaml",
+        default="C:\\Users\\alasd\\OneDrive\\Desktop\\1. University\\Fourth Year\\Distributed Systems\\Coursework\\parameter-server\\configs\\x1_aggregation_correctness.yaml",
+        help="Path to the experiment configuration file"
     )
     args = parser.parse_args()
 
