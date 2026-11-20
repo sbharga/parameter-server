@@ -1,16 +1,16 @@
 {
-  "duration_s": 13.130113699939102,
-  "iterations": 200,
-  "throughput_iters_per_s": 15.232160556304065,
-  "bytes_out": 16009600,
-  "bytes_in": 16006400,
+  "duration_s": 4.26094920001924,
+  "iterations": 50,
+  "throughput_iters_per_s": 11.734474562563248,
+  "bytes_out": 4002400,
+  "bytes_in": 4001600,
   "pull_latency_ms": {
-    "p99": 200.8437
+    "p99": 52.8607
   },
   "push_latency_ms": {
-    "p99": 260.8443
+    "p99": 112.9914
   },
   "mean_staleness": 0.0,
-  "final_dist_to_target": 0.0013124468626951997,
+  "final_dist_to_target": 7.65252497791683,
   "t_rec_s": null
 }

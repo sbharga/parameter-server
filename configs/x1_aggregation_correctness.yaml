@@ -9,7 +9,7 @@ model:
   learning_rate: 0.05
   target: { dist: normal, mean: 0.0, std: 1.0 }
 workers:
-  count: 4
+  count: 1
   iterations: 50
   compute_ms: { dist: lognormal, median: 5.0, sigma: 0.2 }
   stragglers: { fraction: 0.0, slowdown: 1.0 }
