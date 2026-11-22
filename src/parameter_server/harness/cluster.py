@@ -11,6 +11,7 @@ import grpc
 from google.protobuf import empty_pb2
 
 from parameter_server.client import ParameterServerClient
+from parameter_server.client.router import KEY_SPACE_END, RangeRouter
 from parameter_server.grpc.client import GrpcServerProxy
 from parameter_server.models.keys import KeyRange
 
@@ -46,8 +47,12 @@ class ClusterHandle:
         self.links: dict[tuple[NodeId, NodeId], tuple[float, float, float]] = {}
         self._next_node_id: NodeId = 0
 
-        for _ in range(servers):
-            self._spawn_server()
+        nodes = [self._spawn_server() for _ in range(servers)]
+        # C1 static range partitioning: node i owns the i-th equal slice of [0, num_keys); the last
+        # slice extends to 2**64. Nodes added by add_server own nothing until Part E.
+        self.partitions: list[tuple[int, NodeId]] = [
+            (i * num_keys // servers, node) for i, node in enumerate(nodes)
+        ]
 
     def _spawn_server(self) -> NodeId:
         """Spawn a single gRPC parameter server process and wait until it is ready."""
@@ -117,12 +122,16 @@ class ClusterHandle:
         return cls(servers, replication, num_keys, width, lr)
 
     def connect(self, worker_id: int) -> ParameterServerClient:
-        """Connect a client to the parameter server via gRPC."""
-        if 0 not in self.addresses:
-            raise RuntimeError("No active server available to connect to.")
-        # Give each client its own GrpcServerProxy channel to node 0 (Stage 1)
-        proxy = GrpcServerProxy(self.addresses[0])
-        return ParameterServerClient(proxy, worker_id=worker_id)
+        """Connect a client that routes each request to the servers owning its keys."""
+        for _, node in self.partitions:
+            if node not in self.addresses:
+                raise RuntimeError(f"owner node {node} is not running")
+        # One fresh channel per server per client.
+        router = RangeRouter(
+            [(start, GrpcServerProxy(self.addresses[node])) for start, node in self.partitions],
+            width=self.width,
+        )
+        return ParameterServerClient(router, worker_id=worker_id)
 
     def kill(self, node: NodeId) -> None:
         """Abruptly terminate a server process (SIGKILL-style)."""
@@ -174,9 +183,12 @@ class ClusterHandle:
 
     def ownership_map(self) -> list[tuple[KeyRange, NodeId, list[NodeId]]]:
         """Returns a list of (KeyRange, NodeId, replicas: NodeId[]) tuples."""
-        if 0 not in self.processes:
-            return []
-        return [(KeyRange(0, self.num_keys), 0, [])]
+        ends = [s for s, _ in self.partitions[1:]] + [KEY_SPACE_END]
+        return [
+            (KeyRange(start, end), node, [])
+            for (start, node), end in zip(self.partitions, ends)
+            if node in self.processes
+        ]
 
     def shutdown(self) -> None:
         """Gracefully shut down all running server processes."""
