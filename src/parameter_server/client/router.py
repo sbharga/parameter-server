@@ -5,7 +5,7 @@ import bisect
 import time
 import weakref
 
-from parameter_server.exceptions import DependencyFailed, ParameterServerError
+from parameter_server.exceptions import DependencyFailed, ParameterServerError, NotOwner
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import MAX_UINT64, KeyList, KeyRange
 from parameter_server.models.values import Ack, Values
@@ -136,3 +136,50 @@ class RangeRouter:
     def register_update_rule(self, rule):
         for server in self._servers:
             server.register_update_rule(rule)
+
+
+from parameter_server.exceptions import NotOwner, StaleMap
+
+
+class ManagedRouter:
+    """C2 wrapper around C1's RangeRouter that caches and refreshes the ownership map."""
+
+    def __init__(self, manager, server_proxies, width=1, max_retries=3):
+        self._manager = manager
+        self._server_proxies = server_proxies  # dict[int, GrpcServerProxy]
+        self._width = width
+        self._max_retries = max_retries
+        self._router = None
+        self.refresh_map()
+
+    def refresh_map(self):
+        ownership = self._manager.ownership_map()
+        for proxy in self._server_proxies.values():
+            proxy.map_version = ownership.version
+        partitions = [
+            (entry.key_range.start, self._server_proxies[entry.primary])
+            for entry in ownership.entries
+        ]
+        self._router = RangeRouter(partitions, width=self._width)
+
+    def _call_with_retry(self, fn, *args, **kwargs):
+        for attempt in range(self._max_retries):
+            try:
+                return fn(*args, **kwargs)
+            except (NotOwner, StaleMap):
+                if attempt == self._max_retries - 1:
+                    raise
+                self.refresh_map()
+
+    def submit_pull(self, task_id, keys, dep_ids):
+        return self._call_with_retry(
+            lambda: self._router.submit_pull(task_id, keys, dep_ids)
+        )
+
+    def submit_push(self, task_id, keys, values, dep_ids, iteration=0):
+        return self._call_with_retry(
+            lambda: self._router.submit_push(task_id, keys, values, dep_ids, iteration)
+        )
+
+    def register_update_rule(self, rule):
+        self._router.register_update_rule(rule)

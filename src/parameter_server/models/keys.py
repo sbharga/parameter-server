@@ -12,17 +12,7 @@ from parameter_server.exceptions import InvalidArgument
 MAX_UINT64 = (1 << 64) - 1
 
 def validate_uint64(k: int, *, allow_upper_bound: bool = False) -> None:
-    """Validate that `k` is an integer within uint64 bounds [0, 2^64 - 1].
-
-    Args:
-        k: The integer key or bound to validate.
-        allow_upper_bound: If True, allows k == 2^64 for the exclusive `end`
-            of a half-open KeyRange [begin, end).
-
-    Raises:
-        ParameterServerError: If `k` is a boolean, not an int, negative,
-            or exceeds the 64-bit unsigned limit.
-    """
+    """Validate that `k` is an integer within uint64 bounds [0, 2^64 - 1]."""
     if isinstance(k, bool) or not isinstance(k, int):
         raise InvalidArgument(
             f"Key must be an integer, got {type(k).__name__} ({k!r})"

@@ -8,6 +8,11 @@ from parameter_server import (
     Values,
 )
 from parameter_server.grpc import parameter_server_pb2
+from parameter_server.models.ownership import (
+    KEY_SPACE_END,
+    OwnershipEntry,
+    OwnershipMap,
+)
 
 
 def task_id_to_proto(task_id: TaskId) -> parameter_server_pb2.TaskId:
@@ -81,3 +86,41 @@ def ack_from_proto(proto_ack: parameter_server_pb2.Ack) -> Ack:
         clock=dict(proto_ack.clock),
         duplicate=proto_ack.duplicate,
     )
+
+
+def key_range_to_proto(key_range):
+    return parameter_server_pb2.KeyRange(
+        start=key_range.start,
+        end=0 if key_range.end == KEY_SPACE_END else key_range.end,
+    )
+
+def key_range_from_proto(proto):
+    return KeyRange(
+        start=proto.start,
+        end=KEY_SPACE_END if proto.end == 0 else proto.end,
+    )
+
+def ownership_map_to_proto(ownership):
+    return parameter_server_pb2.OwnershipMapProto(
+        version=ownership.version,
+        entries=[
+            parameter_server_pb2.OwnershipEntryProto(
+                key_range=key_range_to_proto(entry.key_range),
+                primary=entry.primary,
+                replicas=list(entry.replicas),
+            )
+            for entry in ownership.entries
+        ],
+    )
+
+
+def ownership_map_from_proto(proto):
+    entries = tuple(
+        OwnershipEntry(
+            key_range=key_range_from_proto(entry.key_range),
+            primary=entry.primary,
+            replicas=tuple(entry.replicas),
+        )
+        for entry in proto.entries
+    )
+    return OwnershipMap(version=proto.version, entries=entries)

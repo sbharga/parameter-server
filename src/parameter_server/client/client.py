@@ -1,5 +1,6 @@
 # Provides the high-level ParameterServerClient interface used by workers to execute 
 # ergonomic, asynchronous pull and push operations with minimal boilerplate.
+import threading
 
 from parameter_server.client.handle import TaskHandle
 from parameter_server.client.validation import normalize_deps, normalize_target

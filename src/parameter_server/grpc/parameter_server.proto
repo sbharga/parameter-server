@@ -9,6 +9,9 @@ service ParameterServer {
   rpc Wait(WaitRequest) returns (WaitResponse);
   rpc Status(StatusRequest) returns (StatusResponse);
   rpc Shutdown(google.protobuf.Empty) returns (google.protobuf.Empty);
+  rpc GetOwnershipMap(GetOwnershipMapRequest)  returns (OwnershipMapProto);
+  rpc UpdateAssignment(UpdateAssignmentRequest)  returns (google.protobuf.Empty);
+  rpc Heartbeat(HeartbeatRequest)  returns (google.protobuf.Empty);
 }
 
 message TaskId {
@@ -36,6 +39,8 @@ message PullRequest {
   TaskId task_id = 1;
   KeySpec keys = 2;
   repeated TaskId dependencies = 3;
+  uint32 map_version = 4;
+
 }
 
 message PushRequest {
@@ -44,6 +49,7 @@ message PushRequest {
   repeated double values = 3;
   repeated TaskId dependencies = 4;
   uint64 iteration = 5;
+  uint32 map_version = 6;
 }
 
 message SubmitResponse {
@@ -83,4 +89,26 @@ message StatusRequest {
 
 message StatusResponse {
   string status = 1;
+}
+
+message OwnershipEntryProto {
+  KeyRange key_range = 1;
+  uint32 primary = 2;
+  repeated uint32 replicas = 3;
+}
+
+message OwnershipMapProto {
+  uint64 version = 1;
+  repeated OwnershipEntryProto entries = 2;
+}
+
+message GetOwnershipMapRequest {}
+
+message UpdateAssignmentRequest {
+  uint32 node_id = 1;
+  OwnershipMapProto ownership_map = 2;
+}
+
+message HeartbeatRequest {
+  uint32 node_id = 1;
 }

@@ -1,11 +1,6 @@
 """
     type WorkerId = uint32
     type TaskId   = (WorkerId, uint64)   # unique per worker; for idempotence
-
-The id is what makes retries safe: a worker that times out re-sends the *same*
-``TaskId``, and the server uses it to recognise (and suppress) a duplicate push
-(Figure 8, "retry push(R, g) [task id 17]").  The lecture's "typical mistake"
--- a retry that applies a push twice -- is exactly what this id prevents.
 """
 
 from dataclasses import dataclass

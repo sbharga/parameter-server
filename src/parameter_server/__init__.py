@@ -9,6 +9,7 @@ from parameter_server.exceptions import (
     ParameterServerError,
     Timeout,
     Unavailable,
+    StaleMap,
 )
 from parameter_server.models import (
     Ack,

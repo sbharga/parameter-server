@@ -5,7 +5,7 @@ from parameter_server import (
     InvalidArgument,
     ParameterServerError,
     Timeout,
-    Unavailable,
+    Unavailable, NotOwner, StaleMap,
 )
 from parameter_server.grpc import parameter_server_pb2, parameter_server_pb2_grpc
 from parameter_server.grpc.conversion import (
@@ -13,6 +13,8 @@ from parameter_server.grpc.conversion import (
     key_spec_to_proto,
     task_id_to_proto,
     values_from_proto,
+    ownership_map_to_proto,
+    ownership_map_from_proto,
 )
 def map_rpc_error(error: grpc.RpcError) -> ParameterServerError:
     status = error.code()
@@ -20,18 +22,20 @@ def map_rpc_error(error: grpc.RpcError) -> ParameterServerError:
 
     if status is grpc.StatusCode.INVALID_ARGUMENT:
         return InvalidArgument(details)
-
     if status is grpc.StatusCode.DEADLINE_EXCEEDED:
         return Timeout(details)
-
     if status is grpc.StatusCode.UNAVAILABLE:
         return Unavailable(details)
-
+    if status is grpc.StatusCode.PERMISSION_DENIED:
+        return NotOwner(details)
     if status is grpc.StatusCode.FAILED_PRECONDITION:
+        if "STALE_MAP" in details:
+            return StaleMap(details)
         return DependencyFailed(details)
+    if status is grpc.StatusCode.ABORTED:
+        return StaleMap(details)
 
     return ParameterServerError(details)
-
 
 class GrpcTaskHandle:
     def __init__(self, stub, task_id, keys):
@@ -88,14 +92,15 @@ class GrpcServerProxy:
         self.address = address
         self.channel = grpc.insecure_channel(address)
         self.stub = parameter_server_pb2_grpc.ParameterServerStub(self.channel)
+        self.map_version = 0  # C2: track the current ownership map version
 
-    def submit_pull(self, task_id, keys, dep_ids):
+    def submit_pull(self, task_id, keys, dep_ids, map_version: int = 0):
         # convert python models to protobuf messages
         request = parameter_server_pb2.PullRequest(
             task_id=task_id_to_proto(task_id),
             keys=key_spec_to_proto(keys),
             dependencies=[task_id_to_proto(dep) for dep in dep_ids],
-        )
+            map_version=self.map_version        )
         # call stub.SubmitPull with the protobuf messages and return the response
         try:
             self.stub.SubmitPull(request)
@@ -105,7 +110,7 @@ class GrpcServerProxy:
         # Return a GrpcTaskRecord or GrpcTaskHandle object
         return GrpcTaskHandle(self.stub, task_id, keys)
 
-    def submit_push(self, task_id, keys, values, dep_ids, iteration):
+    def submit_push(self, task_id, keys, values, dep_ids, iteration, map_version: int = 0):
         # convert python models to protobuf messages
         request = parameter_server_pb2.PushRequest(
             task_id=task_id_to_proto(task_id),
@@ -113,6 +118,7 @@ class GrpcServerProxy:
             values=list(values),
             dependencies=[task_id_to_proto(dep) for dep in dep_ids],
             iteration=iteration,
+            map_version=self.map_version,
         )
         # call stub.SubmitPush with the protobuf messages and return the response
         try:
@@ -122,6 +128,23 @@ class GrpcServerProxy:
 
         # Return a GrpcTaskRecord or GrpcTaskHandle object
         return GrpcTaskHandle(self.stub, task_id, keys)
+
+    def update_assignment(self, node_id: int, ownership_map) -> None: # C2
+        request = parameter_server_pb2.UpdateAssignmentRequest(
+            node_id=node_id,
+            ownership_map=ownership_map_to_proto(ownership_map),
+        )
+        try:
+            self.stub.UpdateAssignment(request)
+        except grpc.RpcError as exc:
+            raise map_rpc_error(exc) from exc
+
+    def get_ownership_map(self): # C2
+        try:
+            response = self.stub.GetOwnershipMap(parameter_server_pb2.GetOwnershipMapRequest())
+        except grpc.RpcError as exc:
+            raise map_rpc_error(exc) from exc
+        return ownership_map_from_proto(response)
 
     def register_update_rule(self, rule):
         raise NotImplementedError(

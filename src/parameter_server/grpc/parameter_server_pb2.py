@@ -26,7 +26,7 @@ from google.protobuf import empty_pb2 as google_dot_protobuf_dot_empty__pb2
 from google.protobuf import wrappers_pb2 as google_dot_protobuf_dot_wrappers__pb2
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n,parameter_server/grpc/parameter_server.proto\x12\x13parameter_server.v1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1egoogle/protobuf/wrappers.proto\"4\n\x06TaskId\x12\x11\n\tworker_id\x18\x01 \x01(\r\x12\x17\n\x0fsequence_number\x18\x02 \x01(\x04\"&\n\x08KeyRange\x12\r\n\x05start\x18\x01 \x01(\x04\x12\x0b\n\x03\x65nd\x18\x02 \x01(\x04\"\x17\n\x07KeyList\x12\x0c\n\x04keys\x18\x01 \x03(\x04\"o\n\x07KeySpec\x12.\n\x05range\x18\x01 \x01(\x0b\x32\x1d.parameter_server.v1.KeyRangeH\x00\x12,\n\x04list\x18\x02 \x01(\x0b\x32\x1c.parameter_server.v1.KeyListH\x00\x42\x06\n\x04kind\"\x9a\x01\n\x0bPullRequest\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\x12*\n\x04keys\x18\x02 \x01(\x0b\x32\x1c.parameter_server.v1.KeySpec\x12\x31\n\x0c\x64\x65pendencies\x18\x03 \x03(\x0b\x32\x1b.parameter_server.v1.TaskId\"\xbd\x01\n\x0bPushRequest\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\x12*\n\x04keys\x18\x02 \x01(\x0b\x32\x1c.parameter_server.v1.KeySpec\x12\x0e\n\x06values\x18\x03 \x03(\x01\x12\x31\n\x0c\x64\x65pendencies\x18\x04 \x03(\x0b\x32\x1b.parameter_server.v1.TaskId\x12\x11\n\titeration\x18\x05 \x01(\x04\">\n\x0eSubmitResponse\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\"\x98\x01\n\x06Values\x12\x0c\n\x04keys\x18\x01 \x03(\x04\x12\x0c\n\x04\x64\x61ta\x18\x02 \x03(\x01\x12\r\n\x05width\x18\x03 \x01(\r\x12\x35\n\x05\x63lock\x18\x04 \x03(\x0b\x32&.parameter_server.v1.Values.ClockEntry\x1a,\n\nClockEntry\x12\x0b\n\x03key\x18\x01 \x01(\x04\x12\r\n\x05value\x18\x02 \x01(\x04:\x02\x38\x01\"\xa8\x01\n\x03\x41\x63k\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\x12\x32\n\x05\x63lock\x18\x02 \x03(\x0b\x32#.parameter_server.v1.Ack.ClockEntry\x12\x11\n\tduplicate\x18\x03 \x01(\x08\x1a,\n\nClockEntry\x12\x0b\n\x03key\x18\x01 \x01(\x04\x12\r\n\x05value\x18\x02 \x01(\x04:\x02\x38\x01\"m\n\x0bWaitRequest\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\x12\x30\n\ntimeout_ms\x18\x02 \x01(\x0b\x32\x1c.google.protobuf.UInt32Value\"p\n\x0cWaitResponse\x12-\n\x06values\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.ValuesH\x00\x12\'\n\x03\x61\x63k\x18\x02 \x01(\x0b\x32\x18.parameter_server.v1.AckH\x00\x42\x08\n\x06result\"=\n\rStatusRequest\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\" \n\x0eStatusResponse\x12\x0e\n\x06status\x18\x01 \x01(\t2\x97\x03\n\x0fParameterServer\x12S\n\nSubmitPull\x12 .parameter_server.v1.PullRequest\x1a#.parameter_server.v1.SubmitResponse\x12S\n\nSubmitPush\x12 .parameter_server.v1.PushRequest\x1a#.parameter_server.v1.SubmitResponse\x12K\n\x04Wait\x12 .parameter_server.v1.WaitRequest\x1a!.parameter_server.v1.WaitResponse\x12Q\n\x06Status\x12\".parameter_server.v1.StatusRequest\x1a#.parameter_server.v1.StatusResponse\x12:\n\x08Shutdown\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Emptyb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n,parameter_server/grpc/parameter_server.proto\x12\x13parameter_server.v1\x1a\x1bgoogle/protobuf/empty.proto\x1a\x1egoogle/protobuf/wrappers.proto\"4\n\x06TaskId\x12\x11\n\tworker_id\x18\x01 \x01(\r\x12\x17\n\x0fsequence_number\x18\x02 \x01(\x04\"&\n\x08KeyRange\x12\r\n\x05start\x18\x01 \x01(\x04\x12\x0b\n\x03\x65nd\x18\x02 \x01(\x04\"\x17\n\x07KeyList\x12\x0c\n\x04keys\x18\x01 \x03(\x04\"o\n\x07KeySpec\x12.\n\x05range\x18\x01 \x01(\x0b\x32\x1d.parameter_server.v1.KeyRangeH\x00\x12,\n\x04list\x18\x02 \x01(\x0b\x32\x1c.parameter_server.v1.KeyListH\x00\x42\x06\n\x04kind\"\xaf\x01\n\x0bPullRequest\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\x12*\n\x04keys\x18\x02 \x01(\x0b\x32\x1c.parameter_server.v1.KeySpec\x12\x31\n\x0c\x64\x65pendencies\x18\x03 \x03(\x0b\x32\x1b.parameter_server.v1.TaskId\x12\x13\n\x0bmap_version\x18\x04 \x01(\r\"\xd2\x01\n\x0bPushRequest\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\x12*\n\x04keys\x18\x02 \x01(\x0b\x32\x1c.parameter_server.v1.KeySpec\x12\x0e\n\x06values\x18\x03 \x03(\x01\x12\x31\n\x0c\x64\x65pendencies\x18\x04 \x03(\x0b\x32\x1b.parameter_server.v1.TaskId\x12\x11\n\titeration\x18\x05 \x01(\x04\x12\x13\n\x0bmap_version\x18\x06 \x01(\r\">\n\x0eSubmitResponse\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\"\x98\x01\n\x06Values\x12\x0c\n\x04keys\x18\x01 \x03(\x04\x12\x0c\n\x04\x64\x61ta\x18\x02 \x03(\x01\x12\r\n\x05width\x18\x03 \x01(\r\x12\x35\n\x05\x63lock\x18\x04 \x03(\x0b\x32&.parameter_server.v1.Values.ClockEntry\x1a,\n\nClockEntry\x12\x0b\n\x03key\x18\x01 \x01(\x04\x12\r\n\x05value\x18\x02 \x01(\x04:\x02\x38\x01\"\xa8\x01\n\x03\x41\x63k\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\x12\x32\n\x05\x63lock\x18\x02 \x03(\x0b\x32#.parameter_server.v1.Ack.ClockEntry\x12\x11\n\tduplicate\x18\x03 \x01(\x08\x1a,\n\nClockEntry\x12\x0b\n\x03key\x18\x01 \x01(\x04\x12\r\n\x05value\x18\x02 \x01(\x04:\x02\x38\x01\"m\n\x0bWaitRequest\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\x12\x30\n\ntimeout_ms\x18\x02 \x01(\x0b\x32\x1c.google.protobuf.UInt32Value\"p\n\x0cWaitResponse\x12-\n\x06values\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.ValuesH\x00\x12\'\n\x03\x61\x63k\x18\x02 \x01(\x0b\x32\x18.parameter_server.v1.AckH\x00\x42\x08\n\x06result\"=\n\rStatusRequest\x12,\n\x07task_id\x18\x01 \x01(\x0b\x32\x1b.parameter_server.v1.TaskId\" \n\x0eStatusResponse\x12\x0e\n\x06status\x18\x01 \x01(\t\"j\n\x13OwnershipEntryProto\x12\x30\n\tkey_range\x18\x01 \x01(\x0b\x32\x1d.parameter_server.v1.KeyRange\x12\x0f\n\x07primary\x18\x02 \x01(\r\x12\x10\n\x08replicas\x18\x03 \x03(\r\"_\n\x11OwnershipMapProto\x12\x0f\n\x07version\x18\x01 \x01(\x04\x12\x39\n\x07\x65ntries\x18\x02 \x03(\x0b\x32(.parameter_server.v1.OwnershipEntryProto\"\x18\n\x16GetOwnershipMapRequest\"i\n\x17UpdateAssignmentRequest\x12\x0f\n\x07node_id\x18\x01 \x01(\r\x12=\n\rownership_map\x18\x02 \x01(\x0b\x32&.parameter_server.v1.OwnershipMapProto\"#\n\x10HeartbeatRequest\x12\x0f\n\x07node_id\x18\x01 \x01(\r2\xa5\x05\n\x0fParameterServer\x12S\n\nSubmitPull\x12 .parameter_server.v1.PullRequest\x1a#.parameter_server.v1.SubmitResponse\x12S\n\nSubmitPush\x12 .parameter_server.v1.PushRequest\x1a#.parameter_server.v1.SubmitResponse\x12K\n\x04Wait\x12 .parameter_server.v1.WaitRequest\x1a!.parameter_server.v1.WaitResponse\x12Q\n\x06Status\x12\".parameter_server.v1.StatusRequest\x1a#.parameter_server.v1.StatusResponse\x12:\n\x08Shutdown\x12\x16.google.protobuf.Empty\x1a\x16.google.protobuf.Empty\x12\x66\n\x0fGetOwnershipMap\x12+.parameter_server.v1.GetOwnershipMapRequest\x1a&.parameter_server.v1.OwnershipMapProto\x12X\n\x10UpdateAssignment\x12,.parameter_server.v1.UpdateAssignmentRequest\x1a\x16.google.protobuf.Empty\x12J\n\tHeartbeat\x12%.parameter_server.v1.HeartbeatRequest\x1a\x16.google.protobuf.Emptyb\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -46,27 +46,37 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['_KEYSPEC']._serialized_start=249
   _globals['_KEYSPEC']._serialized_end=360
   _globals['_PULLREQUEST']._serialized_start=363
-  _globals['_PULLREQUEST']._serialized_end=517
-  _globals['_PUSHREQUEST']._serialized_start=520
-  _globals['_PUSHREQUEST']._serialized_end=709
-  _globals['_SUBMITRESPONSE']._serialized_start=711
-  _globals['_SUBMITRESPONSE']._serialized_end=773
-  _globals['_VALUES']._serialized_start=776
-  _globals['_VALUES']._serialized_end=928
-  _globals['_VALUES_CLOCKENTRY']._serialized_start=884
-  _globals['_VALUES_CLOCKENTRY']._serialized_end=928
-  _globals['_ACK']._serialized_start=931
-  _globals['_ACK']._serialized_end=1099
-  _globals['_ACK_CLOCKENTRY']._serialized_start=884
-  _globals['_ACK_CLOCKENTRY']._serialized_end=928
-  _globals['_WAITREQUEST']._serialized_start=1101
-  _globals['_WAITREQUEST']._serialized_end=1210
-  _globals['_WAITRESPONSE']._serialized_start=1212
-  _globals['_WAITRESPONSE']._serialized_end=1324
-  _globals['_STATUSREQUEST']._serialized_start=1326
-  _globals['_STATUSREQUEST']._serialized_end=1387
-  _globals['_STATUSRESPONSE']._serialized_start=1389
-  _globals['_STATUSRESPONSE']._serialized_end=1421
-  _globals['_PARAMETERSERVER']._serialized_start=1424
-  _globals['_PARAMETERSERVER']._serialized_end=1831
+  _globals['_PULLREQUEST']._serialized_end=538
+  _globals['_PUSHREQUEST']._serialized_start=541
+  _globals['_PUSHREQUEST']._serialized_end=751
+  _globals['_SUBMITRESPONSE']._serialized_start=753
+  _globals['_SUBMITRESPONSE']._serialized_end=815
+  _globals['_VALUES']._serialized_start=818
+  _globals['_VALUES']._serialized_end=970
+  _globals['_VALUES_CLOCKENTRY']._serialized_start=926
+  _globals['_VALUES_CLOCKENTRY']._serialized_end=970
+  _globals['_ACK']._serialized_start=973
+  _globals['_ACK']._serialized_end=1141
+  _globals['_ACK_CLOCKENTRY']._serialized_start=926
+  _globals['_ACK_CLOCKENTRY']._serialized_end=970
+  _globals['_WAITREQUEST']._serialized_start=1143
+  _globals['_WAITREQUEST']._serialized_end=1252
+  _globals['_WAITRESPONSE']._serialized_start=1254
+  _globals['_WAITRESPONSE']._serialized_end=1366
+  _globals['_STATUSREQUEST']._serialized_start=1368
+  _globals['_STATUSREQUEST']._serialized_end=1429
+  _globals['_STATUSRESPONSE']._serialized_start=1431
+  _globals['_STATUSRESPONSE']._serialized_end=1463
+  _globals['_OWNERSHIPENTRYPROTO']._serialized_start=1465
+  _globals['_OWNERSHIPENTRYPROTO']._serialized_end=1571
+  _globals['_OWNERSHIPMAPPROTO']._serialized_start=1573
+  _globals['_OWNERSHIPMAPPROTO']._serialized_end=1668
+  _globals['_GETOWNERSHIPMAPREQUEST']._serialized_start=1670
+  _globals['_GETOWNERSHIPMAPREQUEST']._serialized_end=1694
+  _globals['_UPDATEASSIGNMENTREQUEST']._serialized_start=1696
+  _globals['_UPDATEASSIGNMENTREQUEST']._serialized_end=1801
+  _globals['_HEARTBEATREQUEST']._serialized_start=1803
+  _globals['_HEARTBEATREQUEST']._serialized_end=1838
+  _globals['_PARAMETERSERVER']._serialized_start=1841
+  _globals['_PARAMETERSERVER']._serialized_end=2518
 # @@protoc_insertion_point(module_scope)

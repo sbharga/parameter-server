@@ -60,6 +60,21 @@ class ParameterServerStub:
                 request_serializer=google_dot_protobuf_dot_empty__pb2.Empty.SerializeToString,
                 response_deserializer=google_dot_protobuf_dot_empty__pb2.Empty.FromString,
                 _registered_method=True)
+        self.GetOwnershipMap = channel.unary_unary(
+                '/parameter_server.v1.ParameterServer/GetOwnershipMap',
+                request_serializer=parameter__server_dot_grpc_dot_parameter__server__pb2.GetOwnershipMapRequest.SerializeToString,
+                response_deserializer=parameter__server_dot_grpc_dot_parameter__server__pb2.OwnershipMapProto.FromString,
+                _registered_method=True)
+        self.UpdateAssignment = channel.unary_unary(
+                '/parameter_server.v1.ParameterServer/UpdateAssignment',
+                request_serializer=parameter__server_dot_grpc_dot_parameter__server__pb2.UpdateAssignmentRequest.SerializeToString,
+                response_deserializer=google_dot_protobuf_dot_empty__pb2.Empty.FromString,
+                _registered_method=True)
+        self.Heartbeat = channel.unary_unary(
+                '/parameter_server.v1.ParameterServer/Heartbeat',
+                request_serializer=parameter__server_dot_grpc_dot_parameter__server__pb2.HeartbeatRequest.SerializeToString,
+                response_deserializer=google_dot_protobuf_dot_empty__pb2.Empty.FromString,
+                _registered_method=True)
 
 
 class ParameterServerServicer:
@@ -95,6 +110,24 @@ class ParameterServerServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def GetOwnershipMap(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def UpdateAssignment(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Heartbeat(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_ParameterServerServicer_to_server(servicer, server):
     rpc_method_handlers = {
@@ -121,6 +154,21 @@ def add_ParameterServerServicer_to_server(servicer, server):
             'Shutdown': grpc.unary_unary_rpc_method_handler(
                     servicer.Shutdown,
                     request_deserializer=google_dot_protobuf_dot_empty__pb2.Empty.FromString,
+                    response_serializer=google_dot_protobuf_dot_empty__pb2.Empty.SerializeToString,
+            ),
+            'GetOwnershipMap': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetOwnershipMap,
+                    request_deserializer=parameter__server_dot_grpc_dot_parameter__server__pb2.GetOwnershipMapRequest.FromString,
+                    response_serializer=parameter__server_dot_grpc_dot_parameter__server__pb2.OwnershipMapProto.SerializeToString,
+            ),
+            'UpdateAssignment': grpc.unary_unary_rpc_method_handler(
+                    servicer.UpdateAssignment,
+                    request_deserializer=parameter__server_dot_grpc_dot_parameter__server__pb2.UpdateAssignmentRequest.FromString,
+                    response_serializer=google_dot_protobuf_dot_empty__pb2.Empty.SerializeToString,
+            ),
+            'Heartbeat': grpc.unary_unary_rpc_method_handler(
+                    servicer.Heartbeat,
+                    request_deserializer=parameter__server_dot_grpc_dot_parameter__server__pb2.HeartbeatRequest.FromString,
                     response_serializer=google_dot_protobuf_dot_empty__pb2.Empty.SerializeToString,
             ),
     }
@@ -258,6 +306,87 @@ class ParameterServer:
             target,
             '/parameter_server.v1.ParameterServer/Shutdown',
             google_dot_protobuf_dot_empty__pb2.Empty.SerializeToString,
+            google_dot_protobuf_dot_empty__pb2.Empty.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetOwnershipMap(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/parameter_server.v1.ParameterServer/GetOwnershipMap',
+            parameter__server_dot_grpc_dot_parameter__server__pb2.GetOwnershipMapRequest.SerializeToString,
+            parameter__server_dot_grpc_dot_parameter__server__pb2.OwnershipMapProto.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def UpdateAssignment(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/parameter_server.v1.ParameterServer/UpdateAssignment',
+            parameter__server_dot_grpc_dot_parameter__server__pb2.UpdateAssignmentRequest.SerializeToString,
+            google_dot_protobuf_dot_empty__pb2.Empty.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Heartbeat(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/parameter_server.v1.ParameterServer/Heartbeat',
+            parameter__server_dot_grpc_dot_parameter__server__pb2.HeartbeatRequest.SerializeToString,
             google_dot_protobuf_dot_empty__pb2.Empty.FromString,
             options,
             channel_credentials,

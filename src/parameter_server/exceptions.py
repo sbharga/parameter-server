@@ -26,3 +26,6 @@ class DependencyFailed(ParameterServerError):
 
 class Unavailable(ParameterServerError):
     code = 5
+
+class StaleMap(ParameterServerError):
+    code = 6

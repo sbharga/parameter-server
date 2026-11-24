@@ -5,7 +5,7 @@ from parameter_server.models.keys import KeyList, KeyRange, KeySpec, validate_ui
 from parameter_server.models.options import CallOptions, ConsistencyMode
 from parameter_server.models.task_id import TaskId, TaskIdGenerator
 from parameter_server.models.values import Ack, Values
-
+from parameter_server.models.ownership import OwnershipEntry, OwnershipMap
 __all__ = [
     "Ack",
     "CallOptions",
@@ -18,4 +18,6 @@ __all__ = [
     "TaskIdGenerator",
     "Values",
     "validate_uint64",
+    "OwnershipEntry",
+    "OwnershipMap",
 ]

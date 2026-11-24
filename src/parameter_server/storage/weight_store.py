@@ -46,7 +46,7 @@ class WeightStore:
         self._learning_rate = learning_rate
         self._default_value = default_value
         self._update_rule = update_rule
-        self._weights: dict[int, list[float]] = {}
+        self._weights: dict[int, list[float]] = {} # e.g.
         self._clock: dict[int, int] = {}  # worker_id -> latest iteration applied - not sure about this
         self._max_keys = max_keys
         # allows the same thread to acquire the lock multiple times without causing a deadlock

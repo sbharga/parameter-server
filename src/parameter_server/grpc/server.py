@@ -23,25 +23,47 @@ from parameter_server.grpc.conversion import (
     values_from_proto,
     task_id_from_proto,
     task_id_to_proto,
-    values_to_proto,
+    values_to_proto, ownership_map_to_proto, ownership_map_from_proto,
+)
+from parameter_server.models import OwnershipMap
+
+from parameter_server import (
+    Ack,
+    DependencyFailed,
+    InvalidArgument,
+    NotOwner,
+    StaleMap,
+    TaskId,
+    TaskRecord,
+    Timeout,
+    Unavailable,
+    Values,
 )
 
 
 class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer):
-    def __init__(self, core: ServerCore, grpc_server: grpc.Server | None = None):
+    def __init__(self, core: ServerCore, node_id: int = 0, grpc_server: grpc.Server | None = None):
         self.core = core
+        self.node_id = node_id # added for C2
         self._grpc_server = grpc_server
         self.records: dict[TaskId, TaskRecord] = {}
         self.records_lock = threading.Lock()
+        self.assignment = None
+        self.assignment_lock = threading.Lock()
 
     def SubmitPull(self, request, context):
         try:
             # convert protobuf messages to python models
             task_id = task_id_from_proto(request.task_id)
             keys = key_spec_from_proto(request.keys)
+            self.validate_request(request, keys)  # Part C2 - validate ownership before submitting the pull request
             dependencies = [task_id_from_proto(dep) for dep in request.dependencies]
             record = self.core.submit_pull(task_id, keys, dependencies)
         # handle exceptions and abort the gRPC call with appropriate status codes
+        except StaleMap as exc:
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+        except NotOwner as exc:
+            context.abort(grpc.StatusCode.PERMISSION_DENIED, str(exc))
         except InvalidArgument as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         except Unavailable as exc:
@@ -63,12 +85,17 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
             # convert protobuf messages to python models
             task_id = task_id_from_proto(request.task_id)
             keys = key_spec_from_proto(request.keys)
+            self.validate_request(request, keys)  # Part C2 - validate ownership before submitting the push request
             values_list = list(request.values)
             dependencies = [task_id_from_proto(dep) for dep in request.dependencies]
             record = self.core.submit_push(
                 task_id, keys, values_list, dependencies, request.iteration
             )
         # handle exceptions and abort the gRPC call with appropriate status codes
+        except StaleMap as exc:
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+        except NotOwner as exc:
+            context.abort(grpc.StatusCode.PERMISSION_DENIED, str(exc))
         except InvalidArgument as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
         except Unavailable as exc:
@@ -155,18 +182,49 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         return empty_pb2.Empty()
 
 
+    def GetOwnershipMap(self, request, context):
+        with self.assignment_lock:
+            assignment = self.assignment
+
+        if assignment is None:
+            assignment = OwnershipMap(0, ())
+        return ownership_map_to_proto(assignment)
+
+    def UpdateAssignment(self, request, context):
+        assignment = ownership_map_from_proto(request.ownership_map)
+        with self.assignment_lock:
+            self.assignment = assignment
+        return empty_pb2.Empty()
+
+    def Heartbeat(self, request, context):
+        return empty_pb2.Empty()
+
+    def validate_request(self, request, keys):
+        with self.assignment_lock:
+            assignment = self.assignment
+
+        if assignment is None:
+            return
+
+        if request.map_version != assignment.version:
+            raise StaleMap("STALE_MAP")
+
+        for entry in assignment.entries_for(keys):
+            if entry.primary != self.node_id:
+                raise NotOwner("NOT_OWNER")
 # The `serve` function initializes and starts the gRPC server, setting up the `ParameterServerServicer` to handle incoming
 # requests. It listens on the specified address and waits for termination, ensuring that the server core is properly
 # shut down when the server stops.
 def serve(
     address: str = "127.0.0.1:50051",
     core: ServerCore | None = None,
+    node_id: int = 0,
 ) -> None:
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=8))
     server_core = core or ServerCore()
 
     parameter_server_pb2_grpc.add_ParameterServerServicer_to_server(
-        ParameterServerServicer(server_core, grpc_server=server),
+        ParameterServerServicer(server_core, node_id=node_id, grpc_server=server),
         server,
     )
 
