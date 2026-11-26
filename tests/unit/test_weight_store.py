@@ -92,12 +92,12 @@ class TestWeightStorePush:
         assert store.pull(KeyList([1, 2])).data == [0.0, 0.0, 0.0, 0.0]
 
     def test_monotonic_clock_update(self, store):
-        batch1 = GradientBatch(TaskId(2, 1), KeyList([]), [], width=2, iteration=5)
+        batch1 = GradientBatch(TaskId(2, 1), KeyList([1]), [0.0, 0.0], width=2, iteration=5)
         ack1 = store.push(batch1)
         assert ack1.clock[2] == 5
         
         # Pushing an older iteration must not roll the clock backward
-        batch2 = GradientBatch(TaskId(2, 2), KeyList([]), [], width=2, iteration=3)
+        batch2 = GradientBatch(TaskId(2, 2), KeyList([1]), [0.0, 0.0], width=2, iteration=3)
         ack2 = store.push(batch2)
         assert ack2.clock[2] == 5
 

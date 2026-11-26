@@ -1,7 +1,7 @@
 """Result types returned by the store: ``Values`` (pull) and ``Ack`` (push).
 
-``clock`` here is the store's vector timestamp: for each worker, how many of
-its pushes have been applied.  Part A just reports it; Part C uses it to decide
+``clock`` here is the vector timestamp of the keys in the message: for each
+worker, the latest iteration it pushed to them (Part C3).  Part A just reports it; Part C uses it to decide
 whether a consistency dependency is satisfied, and Part F uses it to work out
 what to re-send after a failure.
 """

@@ -6,6 +6,7 @@ from parameter_server.core.operations import UpdateRule, sgd_update_rule
 from parameter_server.exceptions import InvalidArgument
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import KeySpec
+from parameter_server.storage.range_clocks import RangeClocks
 from parameter_server.models.values import Ack, Values
 
 from parameter_server.core.operations import (
@@ -47,7 +48,7 @@ class WeightStore:
         self._default_value = default_value
         self._update_rule = update_rule
         self._weights: dict[int, list[float]] = {} # e.g.
-        self._clock: dict[int, int] = {}  # worker_id -> latest iteration applied - not sure about this
+        self._clocks = RangeClocks()  # Part C3: per-range vector clocks
         self._max_keys = max_keys
         # allows the same thread to acquire the lock multiple times without causing a deadlock
         self._lock = threading.RLock() # used to protect access to the weights, clock, and applied pushes
@@ -109,9 +110,10 @@ class WeightStore:
         with self._lock: # only one thread can read the weights at a time
             return len(self._weights)
 
-    def clock_snapshot(self) -> dict[int, int]:
-        with self._lock: # only one thread can read the clock at a time
-            return dict(self._clock)
+    def clock_count(self) -> int:
+        """Number of per-range vector clocks kept (C3)."""
+        with self._lock:
+            return len(self._clocks)
 
     # ------------------------------------------------------------------
     # Request validation
@@ -162,7 +164,7 @@ class WeightStore:
                 row = weights.get(key)
                 data.extend(default_row if row is None else row)
             
-            clock_snapshot = dict(self._clock)
+            clock_snapshot = self._clocks.get(keys)
         return Values(keys=key_list, data=data, width=self._width, clock=clock_snapshot)
 
 # push ==========================================
@@ -212,12 +214,9 @@ class WeightStore:
             self._weights.update(new_rows)
 
 
-            # Update the vector clock monotonically (D1)
-            self._clock[batch.task_id.worker_id] = max(
-                self._clock.get(batch.task_id.worker_id, 0), batch.iteration
-            )
-            
-            ack_clock_snapshot = dict(self._clock)
+            # Part C3: advance the clocks of the pushed ranges only (splitting at the push boundaries)
+            self._clocks.update(keys, batch.task_id.worker_id, batch.iteration)
+            ack_clock_snapshot = self._clocks.get(keys)
             # Return fresh Ack; duplicate tracking belongs in ServerCore (D2)
             return Ack(task_id=batch.task_id, clock=ack_clock_snapshot, duplicate=False)
         
