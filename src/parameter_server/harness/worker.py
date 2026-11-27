@@ -38,6 +38,7 @@ from parameter_server.harness.metrics import (
 from parameter_server.harness.oracle import l2_distance
 from parameter_server.harness.workload import WorkloadGenerator
 from parameter_server.models.keys import KeyRange
+from parameter_server.models.vector_clock import dominates
 
 class Observer:
     """Dedicated read-only client that periodically pulls the whole model."""
@@ -88,10 +89,39 @@ class WorkerEmulator:
         self.current_iteration = 0
         self.killed = False
 
-    def wait_for_bound(self, j: int) -> None:
-        """If j >= 1 wait for the push of iteration j."""
-        if j >= 1 and j in self.push_handles:
-            self.push_handles[j].wait()
+        self.clock: dict[int, int] = {worker_id: 0}    # C4: clock[me] = c  <=> pushes 1..c acked
+        self._acked_out_of_order: set[int] = set()     # acked, but an earlier push is still pending
+
+    # Returns the list of dependencies for a given iteration based on the consistency mode and tau.`
+    def _advance_clock(self) -> None:
+        """Drop finished pushes and move clock[me] forward over every contiguous acked iteration."""
+        for i, hq in list(self.push_handles.items()):
+            if hq.done():
+                hq.wait()  # raises if the push failed, like a failed dependency would
+                self._acked_out_of_order.add(i)
+                del self.push_handles[i]
+        c = self.clock[self.worker_id]
+        while c + 1 in self._acked_out_of_order:
+            c += 1
+            self._acked_out_of_order.remove(c)
+        self.clock[self.worker_id] = c
+
+    def _bound_dependencies(self, iteration: int, mode: str, tau: int) -> list[TaskHandle]:
+        """C4: iteration t may start once this worker's pushes 1..t-tau-1 have completed (5.4).
+
+        The vector clock detects an already-satisfied bound (no deps sent); otherwise the
+        outstanding pushes become task dependencies (A3) and the scheduler does the waiting.
+        """
+        if mode == "eventual":            # tau = infinity: never waits
+            return []
+        required = iteration - tau - 1    # run() already sets tau = 0 for sequential
+        if required < 1:
+            return []
+        self._advance_clock()
+        if dominates(self.clock, {self.worker_id: required}):
+            return []
+        return [hq for i, hq in self.push_handles.items() if i <= required]
+
 
     def run(self) -> None:
         """Main loop for the worker emulator."""
@@ -109,14 +139,14 @@ class WorkerEmulator:
             # 1. K = sample_keys(access, rng_k)
             K = self.workload.sample_keys(self.rng_k)
 
-            # 2. wait_for_bound(t - tau - 1)  (tau = inf -> never waits)
-            if mode != "eventual":
-                self.wait_for_bound(t - tau - 1)
+
+
+            # 2. Determine the dependencies for the pull operation
+            pull_deps = self._bound_dependencies(t, mode, tau)
 
             # 3. hp = client.pull(K, iteration=t)
             t0 = time.perf_counter_ns()
-            hp = self.client.pull(K, iteration=t)
-            # W = hp.wait()
+            hp = self.client.pull(K, deps=pull_deps, iteration=t)
             W = hp.wait()
             pull_ms = (time.perf_counter_ns() - t0) / 1e6
 
@@ -132,8 +162,6 @@ class WorkerEmulator:
             t1 = time.perf_counter_ns()
             hq = self.client.push(hp, G, deps=[hp], iteration=t)
             self.push_handles[t] = hq
-            if mode == "sequential":
-                hq.wait()
             push_ms = (time.perf_counter_ns() - t1) / 1e6
 
             # 7. record(t, hp, hq)

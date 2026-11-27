@@ -5,7 +5,7 @@ import threading
 from parameter_server.client.handle import TaskHandle
 from parameter_server.client.validation import normalize_deps, normalize_target
 from parameter_server.models.task_id import TaskIdGenerator
-
+from collections.abc import Mapping
 
 class ParameterServerClient:
     """One worker's view of the server (section 5.2).
@@ -22,7 +22,11 @@ class ParameterServerClient:
     def pull(self, target, deps=(), iteration=0):
         keys = normalize_target(target)
         task_id = self._ids.next_id()
-        record = self._server.submit_pull(task_id, keys, normalize_deps(deps))
+        record = self._server.submit_pull(
+            task_id,
+            keys,
+            normalize_deps(deps),
+        )
         return TaskHandle(record, keys)
 
     # To retry a push, pass the TaskId of the first attempt. The server applies it only once.

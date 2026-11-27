@@ -53,6 +53,17 @@ class RangeClocks:
                         merged[worker_id] = iteration
         return merged
 
+    def satisfies(self, keys: KeySpec, required: dict[int, int]) -> bool:
+        """Whether every range touched by keys dominates the required clock."""
+        for start, end in _runs(keys):
+            lo = bisect.bisect_right(self._starts, start) - 1
+            hi = bisect.bisect_left(self._starts, end)
+            for clock in self._clocks[lo:hi]:
+                if any(clock.get(worker_id, 0) < iteration
+                       for worker_id, iteration in required.items()):
+                    return False
+        return True
+
 
 def _runs(keys: KeySpec) -> list[tuple[int, int]]:
     """``keys`` as half-open runs of contiguous keys; a key list becomes one run per gap-free block."""

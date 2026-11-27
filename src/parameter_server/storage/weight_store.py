@@ -14,6 +14,8 @@ from parameter_server.core.operations import (
     require_update_rule,
     sgd_update_rule,
 )
+from collections.abc import Mapping
+from parameter_server.exceptions import DependencyFailed, InvalidArgument
 
 class WeightStore:
     # From section 5.3
@@ -155,15 +157,13 @@ class WeightStore:
         """
 
         keys = self._check_keys(keys)
-        key_list = keys.to_keys() # materialize the keys into a list
+        key_list = keys.to_keys()
         default_row = [self._default_value] * self._width
         data: list[float] = []
-        with self._lock: # only one thread can read the weights at a time
-            weights = self._weights
+        with self._lock:
             for key in key_list:
-                row = weights.get(key)
+                row = self._weights.get(key)
                 data.extend(default_row if row is None else row)
-            
             clock_snapshot = self._clocks.get(keys)
         return Values(keys=key_list, data=data, width=self._width, clock=clock_snapshot)
 

@@ -46,7 +46,7 @@ from collections import OrderedDict
 from typing import Iterable, Sequence
 
 from parameter_server.core.operations import UpdateRule, sgd_update_rule
-from parameter_server.exceptions import InvalidArgument
+from parameter_server.exceptions import InvalidArgument, DependencyFailed
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import KeySpec
 from parameter_server.models.task_id import TaskId
@@ -54,7 +54,6 @@ from parameter_server.models.values import Ack, Values
 from parameter_server.storage.weight_store import WeightStore
 from parameter_server.tasks.scheduler import TaskScheduler
 from parameter_server.tasks.task import TaskRecord, TaskStatus
-
 
 @dataclasses.dataclass(frozen=True)
 class _AppliedPush:
@@ -111,12 +110,11 @@ class ServerCore:
     # Pull
     # ------------------------------------------------------------------
     def submit_pull(
-        self,
-        task_id: TaskId,
-        keys: KeySpec,
-        dep_ids: Iterable[TaskId] = (),
+            self,
+            task_id: TaskId,
+            keys: KeySpec,
+            dep_ids: Iterable[TaskId] = (),
     ) -> TaskRecord:
-        """Schedule a read of ``keys``; ``wait()`` on the result returns ``Values``."""
         keys = self._check_keys(keys)
         store = self.store
 
@@ -126,7 +124,7 @@ class ServerCore:
         record = TaskRecord(task_id=task_id, fn=_do_pull, deps=tuple(dep_ids))
         return self.scheduler.submit(record)
 
-    # ------------------------------------------------------------------
+
     # Push
     # ------------------------------------------------------------------
     def submit_push(
@@ -252,5 +250,6 @@ class ServerCore:
         return self
 
     def __exit__(self, *exc_info: object) -> None:
-        self.shutdown(wait=True)# Connects the weight storage and task scheduler while maintaining an idempotence 
+        self.shutdown(wait=True) # Connects the weight storage and task scheduler while maintaining an idempotence
+
 # table for completed pushes and caching key specs for push-pull handle reuse.
