@@ -46,7 +46,7 @@ class TaskScheduler:
         )
         self._lock = threading.Lock()
         self._tasks: dict[TaskId, TaskRecord] = {}
-        self._finished: dict[TaskId, TaskStatus] = {}
+        self._finished: dict[TaskId, TaskStatus] = {} # task_id -> COMPLETED or FAILED
         self._pending_deps: dict[TaskId, set[TaskId]] = {}   # task -> deps not yet COMPLETED
         self._dependents: dict[TaskId, list[TaskId]] = {}    # dep  -> tasks waiting on it
         self._closed = False
@@ -116,7 +116,7 @@ class TaskScheduler:
                 for dep in unmet:
                     self._dependents.setdefault(dep, []).append(tid)
             else:
-                self._dispatch_locked(record)
+                self._dispatch_locked(record) # no unmet dependencies, hand to the pool
 
         return record
 

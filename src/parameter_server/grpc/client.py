@@ -16,6 +16,11 @@ from parameter_server.grpc.conversion import (
     ownership_map_to_proto,
     ownership_map_from_proto,
 )
+
+# The observer pulls the whole model (~11 MB at 1e6 keys); gRPC's default receive limit is 4 MB.
+GRPC_OPTIONS = [("grpc.max_send_message_length", -1), ("grpc.max_receive_message_length", -1)]
+
+
 def map_rpc_error(error: grpc.RpcError) -> ParameterServerError:
     status = error.code()
     details = error.details() or str(error)
@@ -90,7 +95,7 @@ class GrpcTaskHandle:
 class GrpcServerProxy:
     def __init__(self, address: str):
         self.address = address
-        self.channel = grpc.insecure_channel(address)
+        self.channel = grpc.insecure_channel(address, options=GRPC_OPTIONS)
         self.stub = parameter_server_pb2_grpc.ParameterServerStub(self.channel)
         self.map_version = 0  # C2: track the current ownership map version
 

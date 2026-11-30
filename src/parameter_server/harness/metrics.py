@@ -144,10 +144,22 @@ class MetricsCollector:
 
         stale = [r.staleness for r in self.iterations]
         last = max(self.convergence, key=lambda r: r.ts_ns, default=None)
+
+        # Throughput while every worker is still running: once the first worker finishes only
+        # the stragglers are left, and the whole-run average hides the consistency effect (C5).
+        ends: dict[int, int] = {}
+        for r in self.iterations:
+            ends[r.worker] = max(ends.get(r.worker, 0), r.t_end)
+        t0 = min((r.t_start for r in self.iterations), default=0)
+        t1 = min(ends.values(), default=0)
+        n_active = sum(1 for r in self.iterations if r.t_end <= t1)
+
         return {
             "duration_s": run_duration_s,
             "iterations": len(self.iterations),
             "throughput_iters_per_s": len(self.iterations) / run_duration_s if run_duration_s > 0 else 0.0,
+            "throughput_all_active_iters_per_s": n_active / ((t1 - t0) / 1e9) if t1 > t0 else 0.0,
+            "max_staleness": max(stale, default=0),
             "bytes_out": sum(r.bytes_out for r in self.ops),
             "bytes_in": sum(r.bytes_in for r in self.ops),
             "pull_latency_ms": lat("pull"),

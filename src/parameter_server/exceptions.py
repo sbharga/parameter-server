@@ -1,8 +1,11 @@
 class ParameterServerError(Exception):
-    def __init__(self, message: str, code: int = -1):
+    code = -1
+
+    def __init__(self, message: str, code: int | None = None):
         super().__init__(message)
         self.message = message
-        self.code = code
+        if code is not None:  # otherwise keep the subclass's code
+            self.code = code
 
     def __str__(self) -> str:
         return f"[{self.code}] {self.message}"

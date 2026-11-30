@@ -23,6 +23,7 @@ import time
 from parameter_server.harness.cluster import ClusterHandle
 from parameter_server.harness.config import ExperimentConfig, load_config
 from parameter_server.harness.metrics import MetricsCollector # MetricsCollector needs to be implemented
+from parameter_server.harness.progress import ProgressClock
 from parameter_server.harness.scenario import ScenarioEngine
 from parameter_server.harness.worker import Observer, WorkerEmulator
 from parameter_server.harness.workload import WorkloadGenerator # WorkloadGenerator needs to be implemented
@@ -45,7 +46,9 @@ def run_experiment(config: ExperimentConfig) -> dict:
         observer = Observer(cluster.connect(worker_id=0), config, workload, metrics)
         observer.observe(iteration=0)
 
-        # 3. Create emulated workers (1 .. count), passing observer to worker 1
+        # 3. Create emulated workers (1 .. count), passing observer to worker 1.  They share the
+        # C4 progress clocks, and all join them here, before any worker thread starts.
+        progress, pulled = ProgressClock(), ProgressClock()
         workers = {
             w_id: WorkerEmulator(
                 worker_id=w_id,
@@ -54,6 +57,8 @@ def run_experiment(config: ExperimentConfig) -> dict:
                 workload=workload,
                 metrics=metrics,
                 observer=observer if w_id == 1 else None,
+                progress=progress,
+                pulled=pulled,
             )
             for w_id in range(1, config.workers.count + 1)
         }

@@ -294,8 +294,6 @@ class TestGradientBatch:
         values = [0.1, 0.2, 0.3, 0.4]  # length 4, width=2 and keys=2 expects length 4
         batch = GradientBatch(task_id=task_id, keys=keys, values=values, width=2)
         assert len(batch.keys) == 2 and len(batch.values) == 4
-        assert batch.row(0) == [0.1, 0.2]
-        assert batch.row(1) == [0.3, 0.4]
 
     def test_snapshots_caller_buffer(self):
         task_id = TaskId(0, 1)

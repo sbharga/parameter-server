@@ -1,0 +1,18 @@
+{
+  "duration_s": 3.4646725999191403,
+  "iterations": 200,
+  "throughput_iters_per_s": 57.72551207426285,
+  "throughput_all_active_iters_per_s": 57.50921293212299,
+  "max_staleness": 0,
+  "bytes_out": 16009600,
+  "bytes_in": 16006400,
+  "pull_latency_ms": {
+    "p99": 35.7271
+  },
+  "push_latency_ms": {
+    "p99": 59.3252
+  },
+  "mean_staleness": 0.0,
+  "final_dist_to_target": 0.0014194622298370817,
+  "t_rec_s": null
+}

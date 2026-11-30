@@ -161,6 +161,7 @@ class WeightStore:
         default_row = [self._default_value] * self._width
         data: list[float] = []
         with self._lock:
+            # for each key in the requested keys, get the current weights from the store, or use the default row if the key is absent
             for key in key_list:
                 row = self._weights.get(key)
                 data.extend(default_row if row is None else row)
@@ -211,7 +212,7 @@ class WeightStore:
                 new_rows[key] = updated_weights
 
             # 3. Commit the new rows to the store
-            self._weights.update(new_rows)
+            self._weights.update(new_rows) # big update for atomicity, instead of one row at a time
 
 
             # Part C3: advance the clocks of the pushed ranges only (splitting at the push boundaries)

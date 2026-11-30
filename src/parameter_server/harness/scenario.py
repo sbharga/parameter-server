@@ -72,19 +72,26 @@ class ScenarioEngine:
             if action == "kill_server":
                 self.cluster.kill(int(ev.target))  # type: ignore[arg-type]
             elif action == "kill_worker":
-                self.workers[int(ev.target)].killed = True  # type: ignore[arg-type]
+                worker = self.workers[int(ev.target)]  # type: ignore[arg-type]
+                worker.killed = True
+                worker.leave()  # F4: a dead worker must not block the consistency bound forever
             elif action == "add_server":
                 for _ in range(max(1, ev.count)):
                     self.cluster.add_server()
             elif action == "add_worker":
                 for _ in range(max(1, ev.count)):
                     new_id = max(self.workers.keys(), default=0) + 1
+                    existing = next(iter(self.workers.values()))
+                    # Part E3 (not handled yet): the newcomer starts at iteration 1, so under a
+                    # finite tau it holds the others back until it catches up.
                     w = WorkerEmulator(
                         worker_id=new_id,
                         client=self.cluster.connect(worker_id=new_id),
-                        config=next(iter(self.workers.values())).config,
-                        workload=next(iter(self.workers.values())).workload,
+                        config=existing.config,
+                        workload=existing.workload,
                         metrics=self.metrics,
+                        progress=existing.progress,
+                        pulled=existing.pulled,
                     )
                     self.workers[new_id] = w
                     threading.Thread(target=w.run, daemon=True).start()

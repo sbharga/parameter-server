@@ -61,13 +61,13 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
             record = self.core.submit_pull(task_id, keys, dependencies)
         # handle exceptions and abort the gRPC call with appropriate status codes
         except StaleMap as exc:
-            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, exc.message)
         except NotOwner as exc:
-            context.abort(grpc.StatusCode.PERMISSION_DENIED, str(exc))
+            context.abort(grpc.StatusCode.PERMISSION_DENIED, exc.message)
         except InvalidArgument as exc:
-            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, exc.message)
         except Unavailable as exc:
-            context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+            context.abort(grpc.StatusCode.UNAVAILABLE, exc.message)
         except Exception as exc:
             context.abort(grpc.StatusCode.INTERNAL, str(exc))
 
@@ -93,13 +93,13 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
             )
         # handle exceptions and abort the gRPC call with appropriate status codes
         except StaleMap as exc:
-            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, exc.message)
         except NotOwner as exc:
-            context.abort(grpc.StatusCode.PERMISSION_DENIED, str(exc))
+            context.abort(grpc.StatusCode.PERMISSION_DENIED, exc.message)
         except InvalidArgument as exc:
-            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, exc.message)
         except Unavailable as exc:
-            context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+            context.abort(grpc.StatusCode.UNAVAILABLE, exc.message)
         except Exception as exc:
             context.abort(grpc.StatusCode.INTERNAL, str(exc))
 
@@ -135,15 +135,19 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         try:
             result = record.wait(timeout_ms)
         except Timeout as exc:
-            context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, str(exc))
+            context.abort(grpc.StatusCode.DEADLINE_EXCEEDED, exc.message)
         except DependencyFailed as exc:
-            context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
+            context.abort(grpc.StatusCode.FAILED_PRECONDITION, exc.message)
         except InvalidArgument as exc:
-            context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+            context.abort(grpc.StatusCode.INVALID_ARGUMENT, exc.message)
         except Unavailable as exc:
-            context.abort(grpc.StatusCode.UNAVAILABLE, str(exc))
+            context.abort(grpc.StatusCode.UNAVAILABLE, exc.message)
         except Exception as exc:
             context.abort(grpc.StatusCode.INTERNAL, str(exc))
+
+        # The client caches the result and deps use the scheduler's own table, so forget it.
+        with self.records_lock:
+            self.records.pop(task_id, None)
 
         # convert the result to a protobuf message and return a WaitResponse
         if isinstance(result, Values):
@@ -220,7 +224,11 @@ def serve(
     core: ServerCore | None = None,
     node_id: int = 0,
 ) -> None:
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=8))
+    # 32 threads: each worker and the observer hold one while blocked in Wait.
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=32),
+        options=[("grpc.max_send_message_length", -1), ("grpc.max_receive_message_length", -1)],
+    )
     server_core = core or ServerCore()
 
     parameter_server_pb2_grpc.add_ParameterServerServicer_to_server(
@@ -246,7 +254,8 @@ if __name__ == "__main__":
     parser.add_argument("--address", default="127.0.0.1:50051")
     parser.add_argument("--width", type=int, default=1)
     parser.add_argument("--learning-rate", type=float, default=0.01)
+    parser.add_argument("--node-id", type=int, default=0)
     args = parser.parse_args()
 
     core = ServerCore(width=args.width, learning_rate=args.learning_rate)
-    serve(address=args.address, core=core)
+    serve(address=args.address, core=core, node_id=args.node_id)

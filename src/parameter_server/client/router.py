@@ -5,7 +5,7 @@ import bisect
 import time
 import weakref
 
-from parameter_server.exceptions import DependencyFailed, ParameterServerError, NotOwner
+from parameter_server.exceptions import DependencyFailed, ParameterServerError, NotOwner, StaleMap
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import MAX_UINT64, KeyList, KeyRange
 from parameter_server.models.values import Ack, Values
@@ -19,7 +19,7 @@ class RoutedTask:
     def __init__(self, task_id, keys, parts):
         self.task_id = task_id
         self.keys = keys
-        self.servers = {i for i, _ in parts}
+        self.servers = {srv for srv, _ in parts}   # server objects: stable across map refreshes
         self._records = [rec for _, rec in parts]
 
     def done(self):
@@ -67,12 +67,12 @@ class RangeRouter:
     Each ``server`` is anything with ``submit_pull`` / ``submit_push`` / ``register_update_rule``.
     """
 
-    def __init__(self, partitions, width=1):
+    def __init__(self, partitions, width=1, tasks=None):
         self._starts = [s for s, _ in partitions]
         self._servers = [srv for _, srv in partitions]
         self._width = width
         # Weak so routed pull results are not kept alive after the caller drops its handle.
-        self._tasks = weakref.WeakValueDictionary()
+        self._tasks = tasks if tasks is not None else weakref.WeakValueDictionary()
 
     def _split(self, keys, values):
         """Return ``[(partition, sub_keys, sub_values_or_None)]``."""
@@ -98,12 +98,12 @@ class RangeRouter:
         # Empty range / empty list: partition 0 answers it as the single-node server did.
         return parts or [(0, keys, values)]
 
-    def _deps_for(self, i, dep_ids):
-        """Dependencies partition i's server can see; others are waited on here."""
+    def _deps_for(self, server, dep_ids):
+        """Dependencies this server can see; others are waited on here."""
         out = []
         for dep in dep_ids:
             task = self._tasks.get(dep)
-            if task is None or i in task.servers:
+            if task is None or server in task.servers:
                 out.append(dep)  # the server validates it as before
                 continue
             # Rare (the harness pushes to the keys it pulled, so deps are local); keeps A3 correct across servers.
@@ -114,10 +114,10 @@ class RangeRouter:
         return out
 
     def submit_pull(self, task_id, keys, dep_ids):
-        parts = [
-            (i, self._servers[i].submit_pull(task_id, sub, self._deps_for(i, dep_ids)))
-            for i, sub, _ in self._split(keys, None)
-        ]
+        parts = []
+        for i, sub, _ in self._split(keys, None):
+            srv = self._servers[i]
+            parts.append((srv, srv.submit_pull(task_id, sub, self._deps_for(srv, dep_ids))))
         task = RoutedTask(task_id, keys, parts)
         self._tasks[task_id] = task
         return task
@@ -125,10 +125,10 @@ class RangeRouter:
     def submit_push(self, task_id, keys, values, dep_ids, iteration=0):
         # Validate the whole push first so a bad one is rejected before any piece is sent.
         batch = GradientBatch(task_id=task_id, keys=keys, values=values, width=self._width, iteration=iteration)
-        parts = [
-            (i, self._servers[i].submit_push(task_id, sub, sub_vals, self._deps_for(i, dep_ids), iteration))
-            for i, sub, sub_vals in self._split(keys, batch.values)
-        ]
+        parts = []
+        for i, sub, sub_vals in self._split(keys, batch.values):
+            srv = self._servers[i]
+            parts.append((srv, srv.submit_push(task_id, sub, sub_vals, self._deps_for(srv, dep_ids), iteration)))
         task = RoutedTask(task_id, keys, parts)
         self._tasks[task_id] = task
         return task
@@ -138,29 +138,31 @@ class RangeRouter:
             server.register_update_rule(rule)
 
 
-from parameter_server.exceptions import NotOwner, StaleMap
-
 
 class ManagedRouter:
     """C2 wrapper around C1's RangeRouter that caches and refreshes the ownership map."""
 
     def __init__(self, manager, server_proxies, width=1, max_retries=3):
         self._manager = manager
-        self._server_proxies = server_proxies  # dict[int, GrpcServerProxy]
+        self._server_proxies = dict(server_proxies)   # node_id -> GrpcServerProxy
         self._width = width
         self._max_retries = max_retries
+        self._tasks = weakref.WeakValueDictionary()   # one registry across refreshes (see C1)
         self._router = None
         self.refresh_map()
 
     def refresh_map(self):
+        from parameter_server.grpc.client import GrpcServerProxy  # local import: avoids a cycle
         ownership = self._manager.ownership_map()
+        addresses = self._manager.addresses
+        for entry in ownership.entries:
+            if entry.primary not in self._server_proxies:
+                self._server_proxies[entry.primary] = GrpcServerProxy(addresses[entry.primary])
         for proxy in self._server_proxies.values():
             proxy.map_version = ownership.version
-        partitions = [
-            (entry.key_range.start, self._server_proxies[entry.primary])
-            for entry in ownership.entries
-        ]
-        self._router = RangeRouter(partitions, width=self._width)
+        partitions = [(e.key_range.start, self._server_proxies[e.primary]) for e in ownership.entries]
+        self._router = RangeRouter(partitions, width=self._width, tasks=self._tasks)
+
 
     def _call_with_retry(self, fn, *args, **kwargs):
         for attempt in range(self._max_retries):

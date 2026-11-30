@@ -11,9 +11,11 @@ import grpc
 from google.protobuf import empty_pb2
 
 from parameter_server.client import ParameterServerClient
-from parameter_server.client.router import KEY_SPACE_END, RangeRouter
 from parameter_server.grpc.client import GrpcServerProxy
 from parameter_server.models.keys import KeyRange
+from parameter_server.client.router import ManagedRouter
+from parameter_server.manager.server_manager import ServerManager
+
 
 NodeId = int
 
@@ -47,14 +49,12 @@ class ClusterHandle:
         self.links: dict[tuple[NodeId, NodeId], tuple[float, float, float]] = {}
         self._next_node_id: NodeId = 0
 
-        nodes = [self._spawn_server() for _ in range(servers)]
-        # C1 static range partitioning: node i owns the i-th equal slice of [0, num_keys); the last
-        # slice extends to 2**64. Nodes added by add_server own nothing until Part E.
-        self.partitions: list[tuple[int, NodeId]] = [
-            (i * num_keys // servers, node) for i, node in enumerate(nodes)
-        ]
+        self.manager = ServerManager(num_keys=num_keys, replication=replication)
+        for _ in range(servers):
+            self.manager.register_server(*self._spawn_server())
+        self._publish_map()
 
-    def _spawn_server(self) -> NodeId:
+    def _spawn_server(self) -> tuple[NodeId, str]:
         """Spawn a single gRPC parameter server process and wait until it is ready."""
         node_id = self._next_node_id
         self._next_node_id += 1
@@ -72,6 +72,8 @@ class ClusterHandle:
             str(self.width),
             "--learning-rate",
             str(self.lr),
+            "--node-id",
+            str(node_id),
         ]
         proc = subprocess.Popen(cmd)
 
@@ -85,7 +87,22 @@ class ClusterHandle:
         self.processes[node_id] = proc
         self.addresses[node_id] = address
         self.proxies[node_id] = GrpcServerProxy(address)
-        return node_id
+        return node_id, address
+
+    def _publish_map(self) -> None:
+        """Send the manager's current map to every live server (C2 'publishes the ownership map')."""
+        ownership = self.manager.ownership_map()
+        for node_id, proxy in self.proxies.items():
+            proxy.update_assignment(node_id, ownership)
+
+    def connect(self, worker_id: int) -> ParameterServerClient:
+        """A client that caches the manager's map and refreshes it when a server says it is stale."""
+        proxies = {n: GrpcServerProxy(a) for n, a in self.addresses.items()}
+        return ParameterServerClient(ManagedRouter(self.manager, proxies, width=self.width), worker_id=worker_id)
+
+    def ownership_map(self) -> list[tuple[KeyRange, NodeId, list[NodeId]]]:
+        return [(e.key_range, e.primary, list(e.replicas)) for e in self.manager.ownership_map().entries]
+
 
     @staticmethod
     def _wait_until_ready(
@@ -121,18 +138,6 @@ class ClusterHandle:
         lr = opts.model.learning_rate if opts else 0.01
         return cls(servers, replication, num_keys, width, lr)
 
-    def connect(self, worker_id: int) -> ParameterServerClient:
-        """Connect a client that routes each request to the servers owning its keys."""
-        for _, node in self.partitions:
-            if node not in self.addresses:
-                raise RuntimeError(f"owner node {node} is not running")
-        # One fresh channel per server per client.
-        router = RangeRouter(
-            [(start, GrpcServerProxy(self.addresses[node])) for start, node in self.partitions],
-            width=self.width,
-        )
-        return ParameterServerClient(router, worker_id=worker_id)
-
     def kill(self, node: NodeId) -> None:
         """Abruptly terminate a server process (SIGKILL-style)."""
         proc = self.processes.pop(node, None)
@@ -145,10 +150,13 @@ class ClusterHandle:
             proxy.close()
 
         self.addresses.pop(node, None)
+        self.manager.remove_server(node)
+        self._publish_map()
 
     def add_server(self) -> NodeId:
-        """Spawn a new server process under load."""
-        return self._spawn_server()
+        """Spawn a new server process under load (Part E will give it a range)."""
+        node_id, _ = self._spawn_server()
+        return node_id
 
     def remove_server(self, node: NodeId) -> None:
         """Gracefully shut down a server process."""
@@ -169,6 +177,8 @@ class ClusterHandle:
                 proc.wait()
 
         self.addresses.pop(node, None)
+        self.manager.remove_server(node)
+        self._publish_map()
 
     def link(
         self,
@@ -180,15 +190,6 @@ class ClusterHandle:
     ) -> None:
         """Section 5.2: Set link delay, jitter, and drop probability between nodes a and b."""
         self.links[(a, b)] = (delay_ms, jitter_ms, drop_p)
-
-    def ownership_map(self) -> list[tuple[KeyRange, NodeId, list[NodeId]]]:
-        """Returns a list of (KeyRange, NodeId, replicas: NodeId[]) tuples."""
-        ends = [s for s, _ in self.partitions[1:]] + [KEY_SPACE_END]
-        return [
-            (KeyRange(start, end), node, [])
-            for (start, node), end in zip(self.partitions, ends)
-            if node in self.processes
-        ]
 
     def shutdown(self) -> None:
         """Gracefully shut down all running server processes."""

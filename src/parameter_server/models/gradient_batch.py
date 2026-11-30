@@ -1,7 +1,7 @@
 """``GradientBatch``: one push, validated and snapshotted, ready for the store.
 
 Validation for weights is done here rather than in the weight store because the store trusts 
-that a ``GradientBatch`` is well-formed, making the weight store simpler and more efficient.  
+that a ``GradientBatch`` is well-formed.
 The store only checks things that depend on the store itself (its width).  A malformed push fails at submission time, 
 in the caller's thread, instead of later inside a worker thread.  
  """
@@ -72,7 +72,7 @@ class GradientBatch:
                 )
             clean_values.append(f_val)
 
-        object.__setattr__(self, "values", clean_values)
+        object.__setattr__(self, "values", clean_values) # Store the cleaned values
 
     def aggregate_by_key(self) -> dict[int, list[float]]:
         """Group and sum pushed gradient vectors by key ID.
