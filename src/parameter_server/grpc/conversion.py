@@ -102,6 +102,7 @@ def key_range_to_proto(key_range):
         end=0 if key_range.end == KEY_SPACE_END else key_range.end,
     )
 
+
 def key_range_from_proto(proto):
     """Decode a KeyRange, reading an end of 0 as 2^64."""
 
@@ -109,6 +110,7 @@ def key_range_from_proto(proto):
         start=proto.start,
         end=KEY_SPACE_END if proto.end == 0 else proto.end,
     )
+
 
 def ownership_map_to_proto(ownership):
     return parameter_server_pb2.OwnershipMapProto(

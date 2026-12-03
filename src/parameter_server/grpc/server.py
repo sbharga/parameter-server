@@ -1,4 +1,4 @@
-"""gRPC server for one node: a thin layer over ServerCore, plus the ownership check (C2).
+"""gRPC server for one node: a thin layer over ServerCore, plus the ownership check.
 
 usage: python -m parameter_server.grpc.server --address HOST:PORT [--update-rule sgd|add]
 """
@@ -29,12 +29,14 @@ from parameter_server.grpc.conversion import (
     values_from_proto,
     task_id_from_proto,
     task_id_to_proto,
-    values_to_proto, ownership_map_to_proto, ownership_map_from_proto,
+    values_to_proto,
+    ownership_map_to_proto,
+    ownership_map_from_proto,
 )
 from parameter_server.models import OwnershipMap
 from parameter_server import NotOwner, StaleMap
 
-# Update rules a server can be started with (A1).  A Python function cannot be sent over
+# Update rules a server can be started with.  A Python function cannot be sent over
 # gRPC, so the rule is chosen by name when the server process starts.
 UPDATE_RULES = {"sgd": sgd_update_rule, "add": add_update_rule}
 
@@ -42,7 +44,9 @@ UPDATE_RULES = {"sgd": sgd_update_rule, "add": add_update_rule}
 class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer):
     """RPC handlers. Submit returns as soon as the task is scheduled; Wait returns its result."""
 
-    def __init__(self, core: ServerCore, node_id: int = 0, grpc_server: grpc.Server | None = None):
+    def __init__(
+        self, core: ServerCore, node_id: int = 0, grpc_server: grpc.Server | None = None
+    ):
         self.core = core
         self.node_id = node_id
         self._grpc_server = grpc_server
@@ -78,9 +82,7 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
             self.records[task_id] = record
 
         # return a SubmitResponse with the task_id converted to protobuf
-        return parameter_server_pb2.SubmitResponse(
-            task_id=task_id_to_proto(task_id)
-        )
+        return parameter_server_pb2.SubmitResponse(task_id=task_id_to_proto(task_id))
 
     def SubmitPush(self, request, context):
         """Check ownership and schedule a push."""
@@ -112,9 +114,7 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
             self.records[task_id] = record
 
         # return a SubmitResponse with the task_id converted to protobuf
-        return parameter_server_pb2.SubmitResponse(
-            task_id=task_id_to_proto(task_id)
-        )
+        return parameter_server_pb2.SubmitResponse(task_id=task_id_to_proto(task_id))
 
     def Wait(self, request, context):
         """Block until a task finishes. The record is dropped once a result is returned."""
@@ -132,9 +132,7 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
 
         # determine the timeout in milliseconds, if specified in the request
         timeout_ms = (
-            request.timeout_ms.value
-            if request.HasField("timeout_ms")
-            else None
+            request.timeout_ms.value if request.HasField("timeout_ms") else None
         )
 
         # wait for the task to complete and handle exceptions, aborting the gRPC call with appropriate status codes
@@ -179,9 +177,7 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
             context.abort(grpc.StatusCode.NOT_FOUND, f"unknown task id {task_id}")
 
         status_str = (
-            record.status.name
-            if hasattr(record.status, "name")
-            else str(record.status)
+            record.status.name if hasattr(record.status, "name") else str(record.status)
         )
         return parameter_server_pb2.StatusResponse(status=status_str)
 
@@ -192,7 +188,6 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         if self._grpc_server is not None:
             self._grpc_server.stop(grace=1)
         return empty_pb2.Empty()
-
 
     def GetOwnershipMap(self, request, context):
         """Return the map this server holds."""
@@ -213,12 +208,12 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         return empty_pb2.Empty()
 
     def Heartbeat(self, request, context):
-        """Does nothing: failure detection (Part F) is not implemented."""
+        """Does nothing: failure detection is not implemented."""
 
         return empty_pb2.Empty()
 
     def validate_request(self, request, keys):
-        """Raise StaleMap if the client's map version differs, NotOwner if a key is not ours (C2)."""
+        """Raise StaleMap if the client's map version differs, NotOwner if a key is not ours."""
 
         with self.assignment_lock:
             assignment = self.assignment
@@ -244,7 +239,10 @@ def serve(
     # 32 threads: each worker and the observer hold one while blocked in Wait.
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=32),
-        options=[("grpc.max_send_message_length", -1), ("grpc.max_receive_message_length", -1)],
+        options=[
+            ("grpc.max_send_message_length", -1),
+            ("grpc.max_receive_message_length", -1),
+        ],
     )
     server_core = core or ServerCore()
 

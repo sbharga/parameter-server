@@ -26,7 +26,9 @@ def test_sequential_distance_matches_the_oracle(tmp_path):
         consistency=ConsistencyConfig(mode="sequential"),
         model=ModelConfig(num_keys=200, learning_rate=lr),
         workers=WorkersConfig(
-            count=workers, iterations=10, compute_ms=ComputeDistConfig(dist="constant", median=0)
+            count=workers,
+            iterations=10,
+            compute_ms=ComputeDistConfig(dist="constant", median=0),
         ),
         # Every worker pushes the whole key range each iteration, so m = number of workers.
         access=AccessConfig(mode="dense", range_size=200),
@@ -39,7 +41,9 @@ def test_sequential_distance_matches_the_oracle(tmp_path):
     d0 = points[0][1]
     assert len(points) >= 5
     for t, dist in points:
-        assert dist == pytest.approx(expected_target_diff_distance(d0, lr, workers, t), rel=1e-9)
+        assert dist == pytest.approx(
+            expected_target_diff_distance(d0, lr, workers, t), rel=1e-9
+        )
     assert summary["max_lag"] == 0
 
 

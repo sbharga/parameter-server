@@ -24,7 +24,9 @@ class ParameterServerClient:
         self._pushes: dict[int, list[TaskHandle]] = {}  # iteration -> push handles
         self._completed = 0  # pushes of iterations 1.._completed are all acknowledged
 
-    def pull(self, target, deps=(), iteration=0, consistency=ConsistencyMode.EVENTUAL, tau=0):
+    def pull(
+        self, target, deps=(), iteration=0, consistency=ConsistencyMode.EVENTUAL, tau=0
+    ):
         """Start an asynchronous pull of target and return a handle."""
 
         keys = normalize_target(target)
@@ -51,7 +53,9 @@ class ParameterServerClient:
         if task_id is None:
             task_id = self._ids.next_id()
         sent = time.perf_counter_ns()
-        record = self._server.submit_push(task_id, keys, values, normalize_deps(deps), iteration)
+        record = self._server.submit_push(
+            task_id, keys, values, normalize_deps(deps), iteration
+        )
         handle = TaskHandle(record, keys, submitted_ns=sent)
         if iteration >= 1:
             self._pushes.setdefault(iteration, []).append(handle)
@@ -89,7 +93,9 @@ class ParameterServerClient:
                 try:
                     h.wait()
                 except ParameterServerError as exc:
-                    raise DependencyFailed(f"push of iteration {t} failed: {exc}") from exc
+                    raise DependencyFailed(
+                        f"push of iteration {t} failed: {exc}"
+                    ) from exc
             self._completed = t
             t += 1
         self.progress.publish(self.worker_id, self._completed)

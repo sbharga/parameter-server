@@ -21,7 +21,9 @@ from parameter_server.harness.oracle import expected_fixed_weights, l2_distance
 from parameter_server.harness.workload import WorkloadGenerator
 
 
-@pytest.mark.parametrize("mode,tau", [("eventual", 0), ("bounded", 2), ("sequential", 0)])
+@pytest.mark.parametrize(
+    "mode,tau", [("eventual", 0), ("bounded", 2), ("sequential", 0)]
+)
 def test_fixed_gradients_are_applied_exactly_once(tmp_path, mode, tau):
     config = ExperimentConfig(
         experiment="exactly_once",
@@ -30,7 +32,9 @@ def test_fixed_gradients_are_applied_exactly_once(tmp_path, mode, tau):
         consistency=ConsistencyConfig(mode=mode, tau=tau),
         model=ModelConfig(num_keys=600, value_width=2, learning_rate=0.5),
         workers=WorkersConfig(
-            count=4, iterations=8, compute_ms=ComputeDistConfig(dist="lognormal", median=1, sigma=0.5)
+            count=4,
+            iterations=8,
+            compute_ms=ComputeDistConfig(dist="lognormal", median=1, sigma=0.5),
         ),
         access=AccessConfig(mode="sparse", keys_per_iter=60, zipf_s=1.1, scatter=True),
         gradient=GradientConfig(type="fixed"),
@@ -69,4 +73,6 @@ def test_bounded_delay_never_runs_more_than_tau_ahead(tmp_path):
 
     assert summary["iterations"] == 4 * 12
     assert summary["max_lag"] <= tau
-    assert summary["max_lag"] >= 1  # the fast workers really did run ahead of the straggler
+    assert (
+        summary["max_lag"] >= 1
+    )  # the fast workers really did run ahead of the straggler

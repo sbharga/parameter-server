@@ -1,10 +1,13 @@
-"""WeightStore: the weight table of one server (Part A, data model and atomic push)."""
-
+"""WeightStore: the weight table of one server (data model and atomic push)."""
 
 import math
 import threading
 
-from parameter_server.core.operations import UpdateRule, require_update_rule, sgd_update_rule
+from parameter_server.core.operations import (
+    UpdateRule,
+    require_update_rule,
+    sgd_update_rule,
+)
 from parameter_server.exceptions import InvalidArgument
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import KeySpec
@@ -19,23 +22,32 @@ class WeightStore:
     DEFAULT_MAX_KEYS_PER_REQUEST = 10_000_000
     DEFAULT_DEDUP_CAPACITY = 100_000
 
-
     def __init__(
-            self,
-            width: int = 1,
-            learning_rate: float = 0.01,
-            default_value: float = 0.0,
-            update_rule: UpdateRule = sgd_update_rule,
-            max_keys: int = DEFAULT_MAX_KEYS_PER_REQUEST
+        self,
+        width: int = 1,
+        learning_rate: float = 0.01,
+        default_value: float = 0.0,
+        update_rule: UpdateRule = sgd_update_rule,
+        max_keys: int = DEFAULT_MAX_KEYS_PER_REQUEST,
     ) -> None:
         if isinstance(width, bool) or not isinstance(width, int) or width < 1:
-            raise InvalidArgument(f"WeightStore width must be an int >= 1, got {width!r}")
-        if isinstance(learning_rate, bool) or not isinstance(learning_rate, (int, float)):
-            raise InvalidArgument(f"learning_rate must be numeric, got {learning_rate!r}")
+            raise InvalidArgument(
+                f"WeightStore width must be an int >= 1, got {width!r}"
+            )
+        if isinstance(learning_rate, bool) or not isinstance(
+            learning_rate, (int, float)
+        ):
+            raise InvalidArgument(
+                f"learning_rate must be numeric, got {learning_rate!r}"
+            )
         if not math.isfinite(float(learning_rate)):
             raise InvalidArgument(f"learning_rate must be finite, got {learning_rate}")
-        if isinstance(default_value, bool) or not isinstance(default_value, (int, float)):
-            raise InvalidArgument(f"default_value must be numeric, got {default_value!r}")
+        if isinstance(default_value, bool) or not isinstance(
+            default_value, (int, float)
+        ):
+            raise InvalidArgument(
+                f"default_value must be numeric, got {default_value!r}"
+            )
         if not math.isfinite(float(default_value)):
             raise InvalidArgument(f"default_value must be finite, got {default_value}")
         if isinstance(max_keys, bool) or not isinstance(max_keys, int) or max_keys < 1:
@@ -49,7 +61,9 @@ class WeightStore:
         self._weights: dict[int, list[float]] = {}
         self._clocks = RangeClocks()
         self._max_keys = max_keys
-        self._lock = threading.RLock() # used to protect access to the weights, clock, and applied pushes
+        self._lock = (
+            threading.RLock()
+        )  # used to protect access to the weights, clock, and applied pushes
 
     @property
     def width(self) -> int:
@@ -72,7 +86,7 @@ class WeightStore:
     @learning_rate.setter
     def learning_rate(self, value: float) -> None:
         checked = self._check_learning_rate(value)
-        with self._lock: # only one thread can change the learning rate at a time
+        with self._lock:  # only one thread can change the learning rate at a time
             self._learning_rate = checked
 
     @staticmethod
@@ -90,7 +104,7 @@ class WeightStore:
         return lr
 
     def set_update_rule(self, rule: UpdateRule) -> None:
-        """Replace the update rule (A1: "a way to register the server-side update rule")."""
+        """Replace the update rule."""
 
         checked = require_update_rule(rule)
         with self._lock:
@@ -100,11 +114,11 @@ class WeightStore:
     def stored_key_count(self) -> int:
         """Number of keys that have actually been written (not the key-space size)."""
 
-        with self._lock: # only one thread can read the weights at a time
+        with self._lock:  # only one thread can read the weights at a time
             return len(self._weights)
 
     def clock_count(self) -> int:
-        """Number of per-range vector clocks kept (C3)."""
+        """Number of per-range vector clocks kept."""
 
         with self._lock:
             return len(self._clocks)
@@ -157,26 +171,29 @@ class WeightStore:
 
         aggregated_gradients = batch.aggregate_by_key()
 
-        with self._lock: # only one thread can apply a push at a time
-
-            # 1. All or nothing: computing new rows without touching self._weights, so if the 
+        with self._lock:  # only one thread can apply a push at a time
+            # 1. All or nothing: computing new rows without touching self._weights, so if the
             # update rule raises, nothing is applied
             new_rows = {}
             for key, gradient in aggregated_gradients.items():
-                # Absent keys read as the initial value (5.2)
-                current_weights = self._weights.get(key, [self._default_value] * self._width)
+                # Absent keys read as the initial value
+                current_weights = self._weights.get(
+                    key, [self._default_value] * self._width
+                )
 
                 # Compute using the configured update rule
-                updated_weights = self._update_rule(current_weights, gradient, self._learning_rate)
+                updated_weights = self._update_rule(
+                    current_weights, gradient, self._learning_rate
+                )
                 new_rows[key] = updated_weights
 
             # 2. Commit the new rows to the store
-            self._weights.update(new_rows) # big update for atomicity, instead of one row at a time
+            self._weights.update(
+                new_rows
+            )  # big update for atomicity, instead of one row at a time
 
-
-            # Part C3: advance the clocks of the pushed ranges only (splitting at the push boundaries)
+            # Advance the clocks of the pushed ranges only (splitting at the push boundaries)
             self._clocks.update(keys, batch.task_id.worker_id, batch.iteration)
             ack_clock_snapshot = self._clocks.get(keys)
-            # Return fresh Ack; duplicate tracking belongs in ServerCore (D2)
+            # Return fresh Ack; duplicate tracking belongs in ServerCore
             return Ack(task_id=batch.task_id, clock=ack_clock_snapshot, duplicate=False)
-        

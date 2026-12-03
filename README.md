@@ -41,10 +41,10 @@ training loop is:
 cluster = ClusterHandle(servers=2, replication=0, num_keys=NUM_KEYS, width=1, lr=LR)
 client = cluster.connect(worker_id=1)
 for t in range(1, 21):
-    hp = client.pull((0, NUM_KEYS), iteration=t)            # dense range [0, NUM_KEYS)
-    w = hp.wait().data                                      # wait() blocks
-    grad = [wi - si for wi, si in zip(w, w_star)]           # "compute"
-    client.push(hp, grad, deps=[hp], iteration=t).wait()    # same keys as the pull
+    hp = client.pull((0, NUM_KEYS), iteration=t)  # dense range [0, NUM_KEYS)
+    w = hp.wait().data  # wait() blocks
+    grad = [wi - si for wi, si in zip(w, w_star)]  # "compute"
+    client.push(hp, grad, deps=[hp], iteration=t).wait()  # same keys as the pull
 cluster.shutdown()
 ```
 
@@ -58,7 +58,7 @@ from parameter_server import ParameterServerClient, ServerCore
 
 client = ParameterServerClient(ServerCore(width=1, learning_rate=0.1))
 client.push([3, 7], [1.0, 2.0]).wait()
-print(client.pull([3, 7]).wait().data)   # [-0.1, -0.2]
+print(client.pull([3, 7]).wait().data)  # [-0.1, -0.2]
 ```
 
 ## API

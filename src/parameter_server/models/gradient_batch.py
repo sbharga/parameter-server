@@ -1,6 +1,5 @@
 """GradientBatch: one push, validated and copied at submission time."""
 
-
 from dataclasses import dataclass
 import math
 from typing import Sequence
@@ -34,18 +33,28 @@ class GradientBatch:
             )
 
         # Validate that the width is a positive integer and that the values list matches the expected length.
-        if isinstance(self.width, bool) or not isinstance(self.width, int) or self.width < 1:
+        if (
+            isinstance(self.width, bool)
+            or not isinstance(self.width, int)
+            or self.width < 1
+        ):
             raise InvalidArgument(
                 f"GradientBatch width must be an integer >= 1, got {self.width!r}"
             )
 
         # Validate that the iteration is a non-negative integer.
-        if isinstance(self.iteration, bool) or not isinstance(self.iteration, int) or self.iteration < 0:
+        if (
+            isinstance(self.iteration, bool)
+            or not isinstance(self.iteration, int)
+            or self.iteration < 0
+        ):
             raise InvalidArgument(
                 f"GradientBatch iteration must be a non-negative integer, got {self.iteration!r}"
             )
 
-        if isinstance(self.values, (str, bytes)) or not isinstance(self.values, Sequence):
+        if isinstance(self.values, (str, bytes)) or not isinstance(
+            self.values, Sequence
+        ):
             raise InvalidArgument("GradientBatch values must be a sequence of floats")
 
         # Validate that the length of the values list matches the expected length based on the number of keys and the width.
@@ -71,7 +80,7 @@ class GradientBatch:
                 )
             clean_values.append(f_val)
 
-        object.__setattr__(self, "values", clean_values) # Store the cleaned values
+        object.__setattr__(self, "values", clean_values)  # Store the cleaned values
 
     def aggregate_by_key(self) -> dict[int, list[float]]:
         """Return {key: gradient vector}, summing the vectors of duplicate keys."""

@@ -1,4 +1,4 @@
-"""TaskRecord: the future behind one push or pull (Part A, asynchronous tasks)."""
+"""TaskRecord: the future behind one push or pull (asynchronous tasks)."""
 
 from __future__ import annotations
 
@@ -13,10 +13,10 @@ from parameter_server.models.task_id import TaskId
 class TaskStatus(str, Enum):
     """Life-cycle state of a task."""
 
-    PENDING = "PENDING"      # submitted; waiting for deps or for a pool thread
-    RUNNING = "RUNNING"      # fn is executing on a pool thread
+    PENDING = "PENDING"  # submitted; waiting for deps or for a pool thread
+    RUNNING = "RUNNING"  # fn is executing on a pool thread
     COMPLETED = "COMPLETED"  # fn returned; result available
-    FAILED = "FAILED"        # fn raised, a dependency failed, or the scheduler shut down
+    FAILED = "FAILED"  # fn raised, a dependency failed, or the scheduler shut down
 
     @property
     def is_final(self) -> bool:
@@ -35,7 +35,9 @@ class TaskRecord:
         deps: Iterable[TaskId] = (),
     ) -> None:
         if not isinstance(task_id, TaskId):
-            raise InvalidArgument(f"task_id must be a TaskId, got {type(task_id).__name__}")
+            raise InvalidArgument(
+                f"task_id must be a TaskId, got {type(task_id).__name__}"
+            )
         if not callable(fn):
             raise InvalidArgument(f"fn must be callable, got {type(fn).__name__}")
         dep_tuple = tuple(deps)
@@ -98,7 +100,7 @@ class TaskRecord:
         return True
 
     def mark_dependency_failed(self, failed_dep_id: TaskId) -> bool:
-        """Fail with DEPENDENCY_FAILED without ever running ``fn`` (5.2)."""
+        """Fail with DEPENDENCY_FAILED without ever running ``fn``."""
 
         return self.fail(
             DependencyFailed(
@@ -107,7 +109,9 @@ class TaskRecord:
             )
         )
 
-    def _finish(self, status: TaskStatus, result: Any, error: BaseException | None) -> None:
+    def _finish(
+        self, status: TaskStatus, result: Any, error: BaseException | None
+    ) -> None:
         with self._lock:
             self._set_final_locked(status, result, error)
         self._done_event.set()

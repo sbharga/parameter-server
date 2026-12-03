@@ -1,4 +1,3 @@
-
 import queue
 import threading
 import time
@@ -40,21 +39,24 @@ class Observer:
         w = hp.wait()
         dist = l2_distance(w.data, self.workload.w_star)
         self.metrics.record_convergence(
-            ConvergenceRecord(ts_ns=time.time_ns(), iteration=iteration, dist_to_target=dist)
+            ConvergenceRecord(
+                ts_ns=time.time_ns(), iteration=iteration, dist_to_target=dist
+            )
         )
         return dist
 
 
 class WorkerEmulator:
     def __init__(
-            self,
-            worker_id: int,
-            client: ParameterServerClient,
-            config: ExperimentConfig,
-            workload: WorkloadGenerator,
-            metrics: MetricsCollector,
-            observer: Observer | None = None,
-            pulled: ProgressClock | None = None,  # shared by all workers, for sequential lock-step
+        self,
+        worker_id: int,
+        client: ParameterServerClient,
+        config: ExperimentConfig,
+        workload: WorkloadGenerator,
+        metrics: MetricsCollector,
+        observer: Observer | None = None,
+        pulled: ProgressClock
+        | None = None,  # shared by all workers, for sequential lock-step
     ):
         """Set up the worker's client, key stream and the shared sequential barrier (pulled)."""
 
@@ -93,8 +95,18 @@ class WorkerEmulator:
                 status = type(exc).__name__
             latency_ms = (time.perf_counter_ns() - hq.submitted_ns) / 1e6
             self.metrics.record_op(
-                OpRecord(time.time_ns(), self.worker_id, t, "push", n_keys, q_out, q_in,
-                         latency_ms, status, hq.retries)
+                OpRecord(
+                    time.time_ns(),
+                    self.worker_id,
+                    t,
+                    "push",
+                    n_keys,
+                    q_out,
+                    q_in,
+                    latency_ms,
+                    status,
+                    hq.retries,
+                )
             )
 
     def leave(self) -> None:
@@ -133,7 +145,9 @@ class WorkerEmulator:
 
             # 2 + 3. wait_for_bound(t - tau - 1), then hp = client.pull(K, iteration=t)
             hp = self.client.pull(K, iteration=t, consistency=mode, tau=tau)
-            slowest = self.client.progress.min_clock()  # slowest worker when the pull was sent
+            slowest = (
+                self.client.progress.min_clock()
+            )  # slowest worker when the pull was sent
             W = hp.wait()
             pull_ms = (time.perf_counter_ns() - hp.submitted_ns) / 1e6
             if self.killed:
@@ -141,7 +155,12 @@ class WorkerEmulator:
 
             # 3. observer.observe(t - 1) if configured and every obs_every iterations
             obs_every = self.config.output.observer_every
-            if self.observer is not None and obs_every > 0 and t > 1 and (t - 1) % obs_every == 0:
+            if (
+                self.observer is not None
+                and obs_every > 0
+                and t > 1
+                and (t - 1) % obs_every == 0
+            ):
                 self.observer.observe(iteration=t - 1)
 
             # 4. sleep(sample(compute_ms) * (slowdown if straggler else 1))
@@ -154,7 +173,7 @@ class WorkerEmulator:
 
             # 6. hq = client.push(K, G, iteration=t, deps=[hp])
             # Sequential = lock-step: nobody pushes t until everyone has pulled t, so every worker
-            # computes on the same w(t), which the X1 oracle (1 - eta*m)^t assumes (5.5).
+            # computes on the same w(t), which the X1 oracle (1 - eta*m)^t assumes.
             if mode == "sequential":
                 self.pulled.publish(self.worker_id, t)
                 self.pulled.wait_until(self.worker_id, t)
@@ -170,13 +189,24 @@ class WorkerEmulator:
             self.client.flush()  # make sure every push is applied before leaving
 
     def _record(self, t, t_start, K, width, pull_ms, pull_retries, W, slowest) -> None:
-        """Record the pull and the iteration, including staleness and lag (spec 5.7)."""
+        """Record the pull and the iteration, including staleness and lag."""
 
         now = time.time_ns()
         p_out, p_in = estimate_wire_bytes("pull", K, width)
 
         self.metrics.record_op(
-            OpRecord(now, self.worker_id, t, "pull", len(K), p_out, p_in, pull_ms, "OK", pull_retries)
+            OpRecord(
+                now,
+                self.worker_id,
+                t,
+                "pull",
+                len(K),
+                p_out,
+                p_in,
+                pull_ms,
+                "OK",
+                pull_retries,
+            )
         )
 
         # Calculate staleness and lag.

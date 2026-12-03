@@ -1,6 +1,5 @@
 """gRPC client side: a proxy with the same submit interface as ServerCore."""
 
-
 import random
 import threading
 import time
@@ -12,7 +11,9 @@ from parameter_server import (
     InvalidArgument,
     ParameterServerError,
     Timeout,
-    Unavailable, NotOwner, StaleMap,
+    Unavailable,
+    NotOwner,
+    StaleMap,
 )
 from parameter_server.grpc import parameter_server_pb2, parameter_server_pb2_grpc
 from parameter_server.grpc.conversion import (
@@ -25,7 +26,10 @@ from parameter_server.grpc.conversion import (
 )
 
 # The observer pulls the whole model (~11 MB at 1e6 keys); gRPC's default receive limit is 4 MB.
-GRPC_OPTIONS = [("grpc.max_send_message_length", -1), ("grpc.max_receive_message_length", -1)]
+GRPC_OPTIONS = [
+    ("grpc.max_send_message_length", -1),
+    ("grpc.max_receive_message_length", -1),
+]
 
 
 def map_rpc_error(error: grpc.RpcError) -> ParameterServerError:
@@ -49,9 +53,12 @@ def map_rpc_error(error: grpc.RpcError) -> ParameterServerError:
     if status is grpc.StatusCode.ABORTED:
         return StaleMap(details)
     if status is grpc.StatusCode.NOT_FOUND:
-        return InvalidArgument(f"unknown task (never submitted, or its result was already collected): {details}")
+        return InvalidArgument(
+            f"unknown task (never submitted, or its result was already collected): {details}"
+        )
 
     return ParameterServerError(details)
+
 
 class GrpcTaskHandle:
     """Client-side view of a task running on a remote server."""
@@ -73,8 +80,12 @@ class GrpcTaskHandle:
         if self._done:
             return self._result
         deadline = None if timeout_ms is None else time.monotonic() + timeout_ms / 1000
-        if not self._wait_lock.acquire(timeout=-1 if timeout_ms is None else timeout_ms / 1000):
-            raise Timeout(f"task {self.task_id} did not finish within {timeout_ms} ms; wait() may be called again")
+        if not self._wait_lock.acquire(
+            timeout=-1 if timeout_ms is None else timeout_ms / 1000
+        ):
+            raise Timeout(
+                f"task {self.task_id} did not finish within {timeout_ms} ms; wait() may be called again"
+            )
         try:
             if deadline is not None:
                 timeout_ms = max(0, int((deadline - time.monotonic()) * 1000))
@@ -110,7 +121,6 @@ class GrpcTaskHandle:
         self._done = True
         return self._result
 
-
     def done(self) -> bool:
         """Ask the server whether the task has finished."""
 
@@ -127,11 +137,18 @@ class GrpcTaskHandle:
                 return True  # the server forgets a task only after a Wait collected it
             raise map_rpc_error(exc) from exc
 
-        return response.status.upper() in {"COMPLETED", "SUCCEEDED", "FAILED", "CANCELLED"}
+        return response.status.upper() in {
+            "COMPLETED",
+            "SUCCEEDED",
+            "FAILED",
+            "CANCELLED",
+        }
 
 
 class GrpcServerProxy:
-    def __init__(self, address: str, node_id: int | None = None, links: dict | None = None):
+    def __init__(
+        self, address: str, node_id: int | None = None, links: dict | None = None
+    ):
         self.address = address
         self.node_id = node_id
         self.channel = grpc.insecure_channel(address, options=GRPC_OPTIONS)
@@ -190,7 +207,7 @@ class GrpcServerProxy:
         return GrpcTaskHandle(self.stub, task_id, keys)
 
     def update_assignment(self, node_id: int, ownership_map) -> None:
-        """Give the server a new ownership map (C2)."""
+        """Give the server a new ownership map."""
 
         request = parameter_server_pb2.UpdateAssignmentRequest(
             node_id=node_id,
@@ -202,10 +219,12 @@ class GrpcServerProxy:
             raise map_rpc_error(exc) from exc
 
     def get_ownership_map(self):
-        """Read the map the server currently holds (C2)."""
+        """Read the map the server currently holds."""
 
         try:
-            response = self.stub.GetOwnershipMap(parameter_server_pb2.GetOwnershipMapRequest())
+            response = self.stub.GetOwnershipMap(
+                parameter_server_pb2.GetOwnershipMapRequest()
+            )
         except grpc.RpcError as exc:
             raise map_rpc_error(exc) from exc
         return ownership_map_from_proto(response)

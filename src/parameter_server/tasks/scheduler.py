@@ -16,17 +16,25 @@ class TaskScheduler:
     def __init__(self, max_workers: int = 8) -> None:
         """Create a pool of max_workers threads and empty dependency tables."""
 
-        if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
-            raise InvalidArgument(f"max_workers must be an int >= 1, got {max_workers!r}")
+        if (
+            isinstance(max_workers, bool)
+            or not isinstance(max_workers, int)
+            or max_workers < 1
+        ):
+            raise InvalidArgument(
+                f"max_workers must be an int >= 1, got {max_workers!r}"
+            )
 
         self._executor = ThreadPoolExecutor(
             max_workers=max_workers, thread_name_prefix="ps-task"
         )
         self._lock = threading.Lock()
         self._tasks: dict[TaskId, TaskRecord] = {}
-        self._finished: dict[TaskId, TaskStatus] = {} # task_id -> COMPLETED or FAILED
-        self._pending_deps: dict[TaskId, set[TaskId]] = {}   # task -> deps not yet COMPLETED
-        self._dependents: dict[TaskId, list[TaskId]] = {}    # dep  -> tasks waiting on it
+        self._finished: dict[TaskId, TaskStatus] = {}  # task_id -> COMPLETED or FAILED
+        self._pending_deps: dict[
+            TaskId, set[TaskId]
+        ] = {}  # task -> deps not yet COMPLETED
+        self._dependents: dict[TaskId, list[TaskId]] = {}  # dep  -> tasks waiting on it
         self._closed = False
 
     def submit(self, record: TaskRecord) -> TaskRecord:
@@ -56,7 +64,9 @@ class TaskScheduler:
                 if dep == tid:
                     raise InvalidArgument(f"task {tid} cannot depend on itself")
                 if dep in self._tasks:
-                    unmet.add(dep)  # pending or running (or finished but not yet processed)
+                    unmet.add(
+                        dep
+                    )  # pending or running (or finished but not yet processed)
                 elif dep in self._finished:
                     if self._finished[dep] is TaskStatus.FAILED and failed_dep is None:
                         failed_dep = dep
@@ -80,7 +90,7 @@ class TaskScheduler:
                 for dep in unmet:
                     self._dependents.setdefault(dep, []).append(tid)
             else:
-                self._dispatch_locked(record) # no unmet dependencies, hand to the pool
+                self._dispatch_locked(record)  # no unmet dependencies, hand to the pool
 
         return record
 
@@ -126,7 +136,9 @@ class TaskScheduler:
         else:
             self._cascade_failure_locked(tid, children)
 
-    def _cascade_failure_locked(self, failed_id: TaskId, children: list[TaskId]) -> None:
+    def _cascade_failure_locked(
+        self, failed_id: TaskId, children: list[TaskId]
+    ) -> None:
         """Fail every task that (transitively) waits on ``failed_id``.  Caller holds ``_lock``."""
 
         stack: list[tuple[TaskId, list[TaskId]]] = [(failed_id, children)]
@@ -170,7 +182,9 @@ class TaskScheduler:
                 self._closed = True
                 for tid in list(self._pending_deps):
                     record = self._tasks.pop(tid)
-                    record.fail(Unavailable(f"task {tid} cancelled: scheduler shut down"))
+                    record.fail(
+                        Unavailable(f"task {tid} cancelled: scheduler shut down")
+                    )
                     self._finished[tid] = TaskStatus.FAILED
                 self._pending_deps.clear()
                 self._dependents.clear()

@@ -1,4 +1,4 @@
-"""Section B3: closed-form expectations the measured results are checked against."""
+"""Closed-form expectations the measured results are checked against."""
 
 import math
 
@@ -12,13 +12,17 @@ def l2_distance(w: list[float], w_star: list[float]) -> float:
     return math.sqrt(sum((a - b) ** 2 for a, b in zip(w, w_star)))
 
 
-def expected_target_diff_distance(w0_dist: float, lr: float, m_workers: int, t: int) -> float:
+def expected_target_diff_distance(
+    w0_dist: float, lr: float, m_workers: int, t: int
+) -> float:
     """||w(t) - w*|| = |1 - lr*m|^t * ||w(0) - w*|| for m workers pushing (w - w*) each step."""
 
     return abs(1.0 - lr * m_workers) ** t * w0_dist
 
 
-def expected_fixed_weights(config: ExperimentConfig, workload: WorkloadGenerator) -> list[float]:
+def expected_fixed_weights(
+    config: ExperimentConfig, workload: WorkloadGenerator
+) -> list[float]:
     """Final weights after every worker's T pushes of the `fixed` gradient, applied exactly once."""
 
     m = config.model

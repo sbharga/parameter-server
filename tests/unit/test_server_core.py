@@ -39,6 +39,7 @@ def gate_task(core: ServerCore, gate: threading.Event, task_id: TaskId) -> TaskR
 def failing_task(core: ServerCore, task_id: TaskId) -> TaskRecord:
     def boom():
         raise RuntimeError("upstream failure")
+
     return core.scheduler.submit(TaskRecord(task_id, boom))
 
 
@@ -49,24 +50,34 @@ class TestPullAndPush:
         assert v.keys == [5, 9] and v.data == [0.0, 0.0, 0.0, 0.0] and v.width == 2
 
     def test_push_applies_sgd_then_pull_sees_it(self, core):
-        ack = core.submit_push(tid(1), KeyList([7]), [1.0, -2.0], iteration=1).wait(WAIT_MS)
+        ack = core.submit_push(tid(1), KeyList([7]), [1.0, -2.0], iteration=1).wait(
+            WAIT_MS
+        )
         assert isinstance(ack, Ack) and ack.duplicate is False
         v = core.submit_pull(tid(2), KeyList([7])).wait(WAIT_MS)
         assert v.data == pytest.approx([-LR * 1.0, LR * 2.0])
 
     def test_ack_clock_records_worker_iteration(self, core):
-        ack = core.submit_push(tid(1, worker=3), KeyList([0]), [1.0, 1.0], iteration=4).wait(WAIT_MS)
+        ack = core.submit_push(
+            tid(1, worker=3), KeyList([0]), [1.0, 1.0], iteration=4
+        ).wait(WAIT_MS)
         assert ack.clock[3] == 4
 
     def test_empty_range_pull_and_push(self, core):
         assert core.submit_pull(tid(1), KeyRange(5, 5)).wait(WAIT_MS).data == []
-        assert core.submit_push(tid(2), KeyRange(5, 5), []).wait(WAIT_MS).duplicate is False
+        assert (
+            core.submit_push(tid(2), KeyRange(5, 5), []).wait(WAIT_MS).duplicate
+            is False
+        )
 
     def test_ranges_and_lists_agree(self):
-        """A4: 'ranges and key lists agree'."""
+        """'ranges and key lists agree'."""
 
         grads = [float(i) for i in range(20)]  # 10 keys * width 2
-        with ServerCore(width=2, learning_rate=LR) as a, ServerCore(width=2, learning_rate=LR) as b:
+        with (
+            ServerCore(width=2, learning_rate=LR) as a,
+            ServerCore(width=2, learning_rate=LR) as b,
+        ):
             a.submit_push(tid(1), KeyRange(10, 20), grads).wait(WAIT_MS)
             b.submit_push(tid(1), KeyList(list(range(10, 20))), grads).wait(WAIT_MS)
             va = a.submit_pull(tid(2), KeyRange(10, 20)).wait(WAIT_MS)
@@ -105,7 +116,7 @@ class TestEagerValidation:
 
 class TestDependencies:
     def test_push_waits_for_its_dependency(self, core):
-        """A3/A4: dependencies are honoured -- the push is not applied early."""
+        """Dependencies are honoured -- the push is not applied early."""
 
         gate = threading.Event()
         gate_task(core, gate, tid(100))
@@ -121,7 +132,9 @@ class TestDependencies:
 
     def test_pull_then_dependent_push(self, core):
         hp = core.submit_pull(tid(1), KeyRange(0, 3))
-        hq = core.submit_push(tid(2), KeyRange(0, 3), [1.0] * 6, dep_ids=[tid(1)], iteration=1)
+        hq = core.submit_push(
+            tid(2), KeyRange(0, 3), [1.0] * 6, dep_ids=[tid(1)], iteration=1
+        )
         assert hp.wait(WAIT_MS).data == [0.0] * 6  # pull ran before the push
         hq.wait(WAIT_MS)
 
@@ -135,11 +148,13 @@ class TestDependencies:
 
 
 class TestIdempotence:
-    
-
     def test_sequential_retry_is_suppressed(self, core):
-        first = core.submit_push(tid(7), KeyList([1]), [1.0, 1.0], iteration=1).wait(WAIT_MS)
-        retry = core.submit_push(tid(7), KeyList([1]), [1.0, 1.0], iteration=1).wait(WAIT_MS)
+        first = core.submit_push(tid(7), KeyList([1]), [1.0, 1.0], iteration=1).wait(
+            WAIT_MS
+        )
+        retry = core.submit_push(tid(7), KeyList([1]), [1.0, 1.0], iteration=1).wait(
+            WAIT_MS
+        )
 
         assert first.duplicate is False and retry.duplicate is True
         assert retry.task_id == first.task_id and retry.clock == first.clock
@@ -149,7 +164,9 @@ class TestIdempotence:
     def test_retry_while_original_pending_returns_original(self, core):
         gate = threading.Event()
         gate_task(core, gate, tid(100))
-        original = core.submit_push(tid(7), KeyList([1]), [1.0, 1.0], dep_ids=[tid(100)])
+        original = core.submit_push(
+            tid(7), KeyList([1]), [1.0, 1.0], dep_ids=[tid(100)]
+        )
         retry = core.submit_push(tid(7), KeyList([1]), [1.0, 1.0], dep_ids=[tid(100)])
         assert retry is original
 
@@ -161,7 +178,9 @@ class TestIdempotence:
 
     def test_concurrent_retries_apply_once(self, core):
         def retry(_):
-            return core.submit_push(tid(7), KeyRange(0, 4), [1.0] * 8, iteration=1).wait(WAIT_MS)
+            return core.submit_push(
+                tid(7), KeyRange(0, 4), [1.0] * 8, iteration=1
+            ).wait(WAIT_MS)
 
         with ThreadPoolExecutor(max_workers=16) as pool:
             acks = list(pool.map(retry, range(64)))
@@ -197,7 +216,9 @@ class TestIdempotence:
         assert retry.duplicate is False  # a real apply: the first attempt never landed
         again = core.submit_push(tid(7), KeyList([1]), [1.0, 1.0]).wait(WAIT_MS)
         assert again.duplicate is True
-        assert core.submit_pull(tid(9), KeyList([1])).wait(WAIT_MS).data == pytest.approx([-LR, -LR])
+        assert core.submit_pull(tid(9), KeyList([1])).wait(
+            WAIT_MS
+        ).data == pytest.approx([-LR, -LR])
 
     def test_dedup_capacity_evicts_oldest(self):
         with ServerCore(width=1, learning_rate=LR, dedup_capacity=2) as c:
@@ -208,7 +229,7 @@ class TestIdempotence:
 
 class TestConcurrency:
     def test_concurrent_pushes_from_many_workers_lose_nothing(self, core):
-        
+
         workers, pushes = 8, 50
 
         def worker(w):
@@ -222,7 +243,9 @@ class TestConcurrency:
 
         total = workers * pushes
         v = core.submit_pull(tid(10_000), KeyRange(0, 5)).wait(WAIT_MS)
-        assert v.data == pytest.approx([-LR * 1.0 * total, -LR * 2.0 * total] * 5, rel=1e-9)
+        assert v.data == pytest.approx(
+            [-LR * 1.0 * total, -LR * 2.0 * total] * 5, rel=1e-9
+        )
         assert v.clock == {w: pushes for w in range(workers)}
 
 
@@ -268,7 +291,9 @@ class TestEndToEnd:
             seq = 0
             prev_push = None
             for t in range(1, T + 1):
-                hp = c.submit_pull(tid(seq), keys, dep_ids=[prev_push] if prev_push else [])
+                hp = c.submit_pull(
+                    tid(seq), keys, dep_ids=[prev_push] if prev_push else []
+                )
                 seq += 1
                 w = hp.wait(WAIT_MS).data
                 g = [wi - ws for wi, ws in zip(w, w_star)]

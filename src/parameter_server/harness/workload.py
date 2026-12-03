@@ -1,5 +1,4 @@
-"""Seeded workload generation (spec 5.3-5.4): target weights, key sampling, delays and gradients."""
-
+"""Seeded workload generation: target weights, key sampling, delays and gradients."""
 
 from itertools import accumulate
 import math
@@ -29,11 +28,16 @@ class WorkloadGenerator:
 
         # Target weights w*, flat: num_keys * value_width.
         rng = random.Random(f"{seed}:target")
-        self.w_star = [rng.gauss(m.target.mean, m.target.std) for _ in range(m.num_keys * m.value_width)]
+        self.w_star = [
+            rng.gauss(m.target.mean, m.target.std)
+            for _ in range(m.num_keys * m.value_width)
+        ]
 
         # Zipf cumulative weights over ranks 1..N, and the rank -> key scatter permutation.
         if a.mode == "sparse":
-            self._cum = list(accumulate(1.0 / k ** a.zipf_s for k in range(1, m.num_keys + 1)))
+            self._cum = list(
+                accumulate(1.0 / k**a.zipf_s for k in range(1, m.num_keys + 1))
+            )
             self._perm = list(range(m.num_keys))
             if a.scatter:
                 random.Random(f"{seed}:scatter").shuffle(self._perm)
@@ -41,7 +45,9 @@ class WorkloadGenerator:
         # Fixed set of straggler workers.
         w = config.workers
         n_slow = round(w.stragglers.fraction * w.count)
-        self.stragglers = set(random.Random(f"{seed}:stragglers").sample(range(1, w.count + 1), n_slow))
+        self.stragglers = set(
+            random.Random(f"{seed}:stragglers").sample(range(1, w.count + 1), n_slow)
+        )
 
         self._delay_rng: dict[int, random.Random] = {}
         self._noise_rng: dict[int, random.Random] = {}
@@ -75,21 +81,29 @@ class WorkloadGenerator:
             ms = c.median
         else:
             if worker_id not in self._delay_rng:
-                self._delay_rng[worker_id] = random.Random(f"{self.config.seed}:delay:{worker_id}")
+                self._delay_rng[worker_id] = random.Random(
+                    f"{self.config.seed}:delay:{worker_id}"
+                )
             ms = self._delay_rng[worker_id].lognormvariate(math.log(c.median), c.sigma)
         if worker_id in self.stragglers:
             ms *= self.config.workers.stragglers.slowdown
         return ms / 1000.0
 
-    def compute_gradients(self, worker_id: int, t: int, W: Values, rng=None) -> list[float]:
+    def compute_gradients(
+        self, worker_id: int, t: int, W: Values, rng=None
+    ) -> list[float]:
         # rng is unused: noise comes from its own per-worker stream.
         width = W.width
         if self.config.gradient.type == "fixed":
-            return [fixed_gradient(worker_id, t, k, j) for k in W.keys for j in range(width)]
+            return [
+                fixed_gradient(worker_id, t, k, j) for k in W.keys for j in range(width)
+            ]
 
         std = self.config.gradient.noise_std
         if std > 0 and worker_id not in self._noise_rng:
-            self._noise_rng[worker_id] = random.Random(f"{self.config.seed}:noise:{worker_id}")
+            self._noise_rng[worker_id] = random.Random(
+                f"{self.config.seed}:noise:{worker_id}"
+            )
         noise = self._noise_rng.get(worker_id)
         G = []
         for i, k in enumerate(W.keys):

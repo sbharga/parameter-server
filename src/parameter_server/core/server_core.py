@@ -73,7 +73,7 @@ class ServerCore:
         return self.store.width
 
     def register_update_rule(self, rule: UpdateRule) -> None:
-        """Replace the server-side update rule (A1).  Applies to pushes run after this call."""
+        """Replace the server-side update rule.  Applies to pushes run after this call."""
 
         self.store.set_update_rule(rule)
 

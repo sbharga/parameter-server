@@ -1,5 +1,4 @@
-"""Ownership map: which server holds which key range (C1, C2)."""
-
+"""Ownership map: which server holds which key range."""
 
 from dataclasses import dataclass
 from parameter_server.exceptions import InvalidArgument
@@ -15,7 +14,7 @@ KEY_SPACE_END = MAX_UINT64 + 1
 
 @dataclass(frozen=True)
 class OwnershipEntry:
-    """One range with its primary server. replicas is filled but unused (Part F not attempted)."""
+    """One range with its primary server. replicas is filled but unused."""
 
     key_range: KeyRange
     primary: int
@@ -96,8 +95,7 @@ class OwnershipMap:
             return [
                 entry
                 for entry in self.entries
-                if entry.key_range.start < keys.end
-                and entry.key_range.end > keys.start
+                if entry.key_range.start < keys.end and entry.key_range.end > keys.start
             ]
 
         if isinstance(keys, KeyList):

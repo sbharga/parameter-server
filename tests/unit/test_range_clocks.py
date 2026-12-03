@@ -36,21 +36,31 @@ def test_clock_count_range_heavy_vs_random_single_key():
     for t in range(1, 51):
         for w in range(4):
             ranged.push(
-                GradientBatch(TaskId(w, t), KeyRange(0, 1000), [0.0] * 1000, width=1, iteration=t)
+                GradientBatch(
+                    TaskId(w, t), KeyRange(0, 1000), [0.0] * 1000, width=1, iteration=t
+                )
             )
     assert ranged.clock_count() == 2
 
     scattered = WeightStore(width=1)
     # Odd keys are never adjacent and never 0, so each push adds exactly 2 boundaries.
-    for t, key in enumerate(random.Random(0).sample(range(1, 100_000, 2), 500), start=1):
-        scattered.push(GradientBatch(TaskId(1, t), KeyList([key]), [0.0], width=1, iteration=t))
+    for t, key in enumerate(
+        random.Random(0).sample(range(1, 100_000, 2), 500), start=1
+    ):
+        scattered.push(
+            GradientBatch(TaskId(1, t), KeyList([key]), [0.0], width=1, iteration=t)
+        )
     assert scattered.clock_count() == 1 + 2 * 500
 
 
 def test_messages_carry_clock_of_touched_keys():
     store = WeightStore(width=1)
-    store.push(GradientBatch(TaskId(1, 1), KeyRange(0, 10), [0.0] * 10, width=1, iteration=3))
-    ack = store.push(GradientBatch(TaskId(2, 1), KeyRange(10, 20), [0.0] * 10, width=1, iteration=7))
+    store.push(
+        GradientBatch(TaskId(1, 1), KeyRange(0, 10), [0.0] * 10, width=1, iteration=3)
+    )
+    ack = store.push(
+        GradientBatch(TaskId(2, 1), KeyRange(10, 20), [0.0] * 10, width=1, iteration=7)
+    )
 
     assert ack.clock == {2: 7}
     assert store.pull(KeyRange(0, 10)).clock == {1: 3}

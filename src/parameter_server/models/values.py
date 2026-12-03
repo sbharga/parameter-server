@@ -27,7 +27,6 @@ class Values:
                 f"{expected_length} for {len(self.keys)} keys with width {self.width}"
             )
 
-    
     def __len__(self) -> int:
         """Return the number of keys in this Values payload."""
 
@@ -37,7 +36,9 @@ class Values:
         """Return the row of data corresponding to the key at the given index."""
 
         if index < 0 or index >= len(self.keys):
-            raise IndexError(f"Index {index} is out of bounds for keys of length {len(self.keys)}")
+            raise IndexError(
+                f"Index {index} is out of bounds for keys of length {len(self.keys)}"
+            )
         # example: if width=2, and index=1, then start=2, end=4, so we return data[2:4], which is the second row of data for the second key.
         start = index * self.width
         end = start + self.width
@@ -54,11 +55,13 @@ class Values:
 
         return max(self.clock.values(), default=0)
 
+
 @dataclass(frozen=True)
 class Ack:
     task_id: TaskId
     clock: dict[int, int] = field(default_factory=dict)
     duplicate: bool = False  # True if the push was a duplicate (already applied)
     """Acknowledgment of a push operation."""
+
     def __post_init__(self) -> None:
         object.__setattr__(self, "clock", dict(self.clock))

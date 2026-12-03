@@ -37,13 +37,16 @@ def hold_back(core, gate):
 
 
 class TestNormalizeTarget:
-    @pytest.mark.parametrize("target, expected", [
-        (5, KeyRange(5, 6)),
-        ((2, 5), KeyRange(2, 5)),
-        (range(2, 5), KeyRange(2, 5)),
-        (range(0, 6, 2), KeyList([0, 2, 4])),
-        ([3, 1], KeyList([3, 1])),
-    ])
+    @pytest.mark.parametrize(
+        "target, expected",
+        [
+            (5, KeyRange(5, 6)),
+            ((2, 5), KeyRange(2, 5)),
+            (range(2, 5), KeyRange(2, 5)),
+            (range(0, 6, 2), KeyList([0, 2, 4])),
+            ([3, 1], KeyList([3, 1])),
+        ],
+    )
     def test_forms(self, target, expected):
         assert normalize_target(target) == expected
 
@@ -55,13 +58,15 @@ class TestNormalizeTarget:
 
 class TestClient:
     def test_worker_loop_reuses_keys_from_pull_handle(self, client):
-        """A2: pull, push to the same keys via the handle, wait."""
+        """Pull, push to the same keys via the handle, wait."""
 
         hp = client.pull((0, 3))
         hq = client.push(hp, [1.0, 2.0, 3.0], deps=[hp], iteration=1)
         assert hp.wait(WAIT_MS).data == [0.0] * 3  # the pull ran before the push
         assert hq.wait(WAIT_MS).clock[1] == 1
-        assert client.wait(client.pull((0, 3)), WAIT_MS).data == pytest.approx([-0.1, -0.2, -0.3])
+        assert client.wait(client.pull((0, 3)), WAIT_MS).data == pytest.approx(
+            [-0.1, -0.2, -0.3]
+        )
 
     def test_bad_calls_raise_at_the_call(self, client):
         with pytest.raises(InvalidArgument):
@@ -92,7 +97,9 @@ class TestClient:
     def test_retry_with_same_task_id_applies_once(self, client):
         first = client.push(1, [1.0])
         first.wait(WAIT_MS)
-        assert client.push(1, [1.0], task_id=first.task_id).wait(WAIT_MS).duplicate is True
+        assert (
+            client.push(1, [1.0], task_id=first.task_id).wait(WAIT_MS).duplicate is True
+        )
         assert client.pull(1).wait(WAIT_MS).data == pytest.approx([-LR])
 
     def test_register_update_rule(self, client):

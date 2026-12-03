@@ -26,11 +26,13 @@ def run_experiment(config: ExperimentConfig) -> dict:
 
     try:
         # 2. Setup Observer and record initial distance at iteration 0
-        observer = Observer(cluster.connect(worker_id=0, read_only=True), config, workload, metrics)
+        observer = Observer(
+            cluster.connect(worker_id=0, read_only=True), config, workload, metrics
+        )
         observer.observe(iteration=0)
 
         # 3. Create emulated workers (1 .. count), passing observer to worker 1.  Their clients
-        # join the cluster's progress clock (C4) here, before any worker thread starts.
+        # join the cluster's progress clock here, before any worker thread starts.
         pulled = ProgressClock()  # sequential lock-step barrier
         workers = {
             w_id: WorkerEmulator(
@@ -70,11 +72,11 @@ def run_experiment(config: ExperimentConfig) -> dict:
 def main() -> None:
     """Command-line entry point."""
 
-    parser = argparse.ArgumentParser(description="Run Part B Harness")
+    parser = argparse.ArgumentParser(description="Run Harness")
     parser.add_argument(
         "--config",
         default="configs/x1_aggregation_correctness.yaml",
-        help="Path to the experiment configuration file"
+        help="Path to the experiment configuration file",
     )
     args = parser.parse_args()
 

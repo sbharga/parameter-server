@@ -168,7 +168,10 @@ class TestDependencyFailure:
                 barrier.wait()
                 r.mark_dependency_failed(tid(10_000))
 
-            threads = [threading.Thread(target=do_execute), threading.Thread(target=do_fail)]
+            threads = [
+                threading.Thread(target=do_execute),
+                threading.Thread(target=do_fail),
+            ]
             for t in threads:
                 t.start()
             for t in threads:

@@ -1,11 +1,16 @@
-"""C3 evidence: how many vector clocks one server keeps under different workloads.
+"""Evidence of how many vector clocks one server keeps under different workloads.
 
 uv run python scripts/clock_counts.py
 """
 
 import dataclasses
 
-from parameter_server.harness.config import AccessConfig, ExperimentConfig, ModelConfig, WorkersConfig
+from parameter_server.harness.config import (
+    AccessConfig,
+    ExperimentConfig,
+    ModelConfig,
+    WorkersConfig,
+)
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import KeyRange
 from parameter_server.models.task_id import TaskId
@@ -20,7 +25,9 @@ CHECKPOINTS = (1, 10, 50, 100, 200)
 WORKLOADS = {
     "dense, aligned ranges": AccessConfig(mode="dense", range_size=1000),
     "dense, random offsets": AccessConfig(mode="dense", range_size=1000),
-    "sparse, zipf single keys": AccessConfig(mode="sparse", keys_per_iter=100, zipf_s=1.1),
+    "sparse, zipf single keys": AccessConfig(
+        mode="sparse", keys_per_iter=100, zipf_s=1.1
+    ),
 }
 
 
@@ -55,14 +62,22 @@ def run(name, access):
             keys = keys_for(name, workload, rng)
             touched.update(keys)
             seq += 1
-            store.push(GradientBatch(TaskId(w, seq), keys, [0.0] * len(keys), width=1, iteration=t))
+            store.push(
+                GradientBatch(
+                    TaskId(w, seq), keys, [0.0] * len(keys), width=1, iteration=t
+                )
+            )
         if t in CHECKPOINTS:
             counts.append(store.clock_count())
     return counts, len(touched)
 
 
 def main():
-    header = f"{'workload':<26}" + "".join(f"{'t=' + str(t):>9}" for t in CHECKPOINTS) + f"{'keys touched':>14}"
+    header = (
+        f"{'workload':<26}"
+        + "".join(f"{'t=' + str(t):>9}" for t in CHECKPOINTS)
+        + f"{'keys touched':>14}"
+    )
     print(f"Clocks kept by one server ({WORKERS} workers, {NUM_KEYS} keys)")
     print(header)
     print("-" * len(header))

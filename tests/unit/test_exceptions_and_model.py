@@ -11,7 +11,7 @@ from parameter_server.exceptions import (
     ParameterServerError,
     Timeout,
     NotOwner,
-    DependencyFailed,  
+    DependencyFailed,
     Unavailable,
 )
 from parameter_server.models.task_id import TaskId
@@ -28,9 +28,10 @@ def batch(seq, keys, values, *, worker=0, width=1):
     return GradientBatch(TaskId(worker, seq), keys, values, width=width)
 
 
-
 class TestTaskId:
-    @pytest.mark.parametrize("worker, seq", [(-1, 0), (2**32, 0), (0, -1), (0, 2**64), (True, 0), (0, 1.5)])
+    @pytest.mark.parametrize(
+        "worker, seq", [(-1, 0), (2**32, 0), (0, -1), (0, 2**64), (True, 0), (0, 1.5)]
+    )
     def test_rejects_out_of_range_or_wrong_type(self, worker, seq):
         with pytest.raises(InvalidArgument):
             TaskId(worker, seq)
@@ -42,7 +43,7 @@ class TestTaskId:
 
     def test_generator_is_sequential_and_starts_at_zero(self):
         gen = TaskIdGenerator(7)
-        assert [gen.next_id().sequence_number for _ in range(3)] == [0,1,2]
+        assert [gen.next_id().sequence_number for _ in range(3)] == [0, 1, 2]
         assert gen.last_issued == 2
 
     def test_generator_is_thread_safe_no_duplicates(self):
@@ -71,7 +72,7 @@ class TestKeys:
 
     def test_reversed_range_rejected(self):
         with pytest.raises(InvalidArgument, match="swap"):
-            KeyRange(7,3)
+            KeyRange(7, 3)
 
     def test_range_may_end_at_2_pow_64_and_size_does_not_overflow(self):
         r = KeyRange(0, 2**64)
@@ -125,7 +126,9 @@ class TestKeys:
         assert KeyRange(0, 10).signature() != KeyRange(0, 11).signature()
 
     def test_keylist_is_hashable_value_object(self):
-        assert KeyList((1, 2)) == KeyList([1, 2]) and hash(KeyList((1, 2))) == hash(KeyList([1, 2]))
+        assert KeyList((1, 2)) == KeyList([1, 2]) and hash(KeyList((1, 2))) == hash(
+            KeyList([1, 2])
+        )
 
     def test_sparse_key_list_preserves_order_and_duplicates(self) -> None:
         """Rubric Dimension 1 Exemplary: duplicate keys preserved for summation."""
@@ -154,6 +157,7 @@ class TestKeys:
         with pytest.raises(InvalidArgument):
             KeyList(bad_input)  # type: ignore[arg-type]
 
+
 class TestValuesAndAck:
     def test_values_allows_empty_payload(self):
         values = Values(width=1, data=[], keys=[])
@@ -174,7 +178,6 @@ class TestValuesAndAck:
         with pytest.raises(InvalidArgument, match="does not match expected length"):
             Values(keys=[1, 2], data=[1.0], width=1)
 
-
     def test_row_width_gt_1(self):
         v = Values(keys=[10, 20], data=[1, 2, 3, 4, 5, 6], width=3)
         assert v.row(0) == [1, 2, 3] and v.row(1) == [4, 5, 6]
@@ -183,7 +186,6 @@ class TestValuesAndAck:
     def test_row_out_of_range(self):
         with pytest.raises(IndexError):
             Values(keys=[1], data=[0.0]).row(1)
-
 
     def test_ack_defaults(self):
         a = Ack(TaskId(0, 1))
@@ -220,6 +222,7 @@ class TestValuesAndAck:
         external_clock[1] = 999
         assert ack.clock[1] == 10
 
+
 class TestConsistencyMode:
     def test_parse_accepts_enum_and_any_case(self):
         for mode in ConsistencyMode:
@@ -231,11 +234,14 @@ class TestConsistencyMode:
             ConsistencyMode.parse("invalid_mode")
 
     def test_required_iteration(self):
-        assert required_iteration(5, "sequential", tau=3) == 4   # tau is ignored: always 0
+        assert (
+            required_iteration(5, "sequential", tau=3) == 4
+        )  # tau is ignored: always 0
         assert required_iteration(5, "bounded", tau=2) == 2
         assert required_iteration(5, "eventual", tau=2) == 0
         with pytest.raises(InvalidArgument):
             required_iteration(5, "bounded", tau=-1)
+
 
 class TestGradientBatch:
     def test_length_mismatch_raises(self):
@@ -245,7 +251,6 @@ class TestGradientBatch:
         with pytest.raises(InvalidArgument, match="Push length mismatch"):
             GradientBatch(task_id=task_id, keys=keys, values=values, width=2)
 
-
     def test_type_checking(self):
         task_id = TaskId(0, 1)
         keys = KeyList([1, 2])
@@ -254,11 +259,15 @@ class TestGradientBatch:
             GradientBatch(task_id="not_a_task_id", keys=keys, values=values)
         with pytest.raises(InvalidArgument, match="keys must be a KeyRange or KeyList"):
             GradientBatch(task_id=task_id, keys="not_a_key_spec", values=values)
-        with pytest.raises(InvalidArgument, match="GradientBatch width must be an integer >= 1"):
+        with pytest.raises(
+            InvalidArgument, match="GradientBatch width must be an integer >= 1"
+        ):
             GradientBatch(task_id=task_id, keys=keys, values=values, width=0)
-        with pytest.raises(InvalidArgument, match="GradientBatch iteration must be a non-negative integer"):
+        with pytest.raises(
+            InvalidArgument,
+            match="GradientBatch iteration must be a non-negative integer",
+        ):
             GradientBatch(task_id=task_id, keys=keys, values=values, iteration=-1)
-
 
     def test_width_dimension_mismatch(self):
         task_id = TaskId(0, 1)
@@ -271,9 +280,15 @@ class TestGradientBatch:
         task_id = TaskId(0, 1)
         keys = KeyList([1, 2])
         values = [0.1, 0.2, 0.3, 0.4]
-        with pytest.raises(InvalidArgument, match="GradientBatch iteration must be a non-negative integer"):
+        with pytest.raises(
+            InvalidArgument,
+            match="GradientBatch iteration must be a non-negative integer",
+        ):
             GradientBatch(task_id=task_id, keys=keys, values=values, iteration=-5)
-        with pytest.raises(InvalidArgument, match="GradientBatch iteration must be a non-negative integer"):
+        with pytest.raises(
+            InvalidArgument,
+            match="GradientBatch iteration must be a non-negative integer",
+        ):
             GradientBatch(task_id=task_id, keys=keys, values=values, iteration=3.5)
 
     def test_empty_batch_is_valid(self):
@@ -283,14 +298,15 @@ class TestGradientBatch:
         batch = GradientBatch(task_id=task_id, keys=keys, values=values, width=1)
         assert len(batch.keys) == 0 and len(batch.values) == 0
 
-
-    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf"), "x", None, True])
+    @pytest.mark.parametrize(
+        "bad", [float("nan"), float("inf"), -float("inf"), "x", None, True]
+    )
     def test_rejects_non_finite_or_non_numeric_values(self, bad):
         task_id = TaskId(0, 1)
         keys = KeyList([1])
         values = [bad]
         with pytest.raises(InvalidArgument, match="must be finite"):
-            GradientBatch(task_id=task_id, keys=keys, values=values, width=1)   
+            GradientBatch(task_id=task_id, keys=keys, values=values, width=1)
 
     def test_valid_gradient_batch(self):
         task_id = TaskId(0, 1)
@@ -307,12 +323,7 @@ class TestGradientBatch:
         values[0] = 999.9  # mutate caller's list
         assert batch.values[0] == 0.1  # batch should not be affected
 
-
-
-
-
     # Data model & Memory Requirements
-
 
     # 1. 64 bit integer keys, 64 bit float values, 32 bit width, and a vector clock for each key.
 
@@ -320,22 +331,18 @@ class TestGradientBatch:
 
     # 3. Uniform representation across ranges and list for client accessing weights
 
-
     # Arithmetic & Update Rules
 
-    # 1. Within-Batch and Cross-Worker Gradient Aggregation 
-        # server aggregates pushed values (sum) and applies configurable update rule
-        # Test for duplicate key case - if keylist for example keys=[42, 42] with gradients [1.0] and [2.0]), 
-        # WeightStore must sum their gradients (g_{42} = 1.0 + 2.0 = 3.0) and apply​ the update rule 42, ensuring niether gradient overwrites the other
+    # 1. Within-Batch and Cross-Worker Gradient Aggregation
+    # server aggregates pushed values (sum) and applies configurable update rule
+    # Test for duplicate key case - if keylist for example keys=[42, 42] with gradients [1.0] and [2.0]),
+    # WeightStore must sum their gradients (g_{42} = 1.0 + 2.0 = 3.0) and apply​ the update rule 42, ensuring niether gradient overwrites the other
 
-
-    # 2. Pluggable Server-Side Update Rule (Part A1):
-        # must be able to swap the rule at run time
-
+    # 2. Pluggable Server-Side Update Rule:
+    # must be able to swap the rule at run time
 
     # 3. Empty Range / Empty List No-Op (Rubric Dimension 1 Exemplary)
-        # pulling an empty range KeyRange(5,5) or KeyList([]) must return values(keys=[],data=[],width=self.width,clcols=..) wihtout error
-
+    # pulling an empty range KeyRange(5,5) or KeyList([]) must return values(keys=[],data=[],width=self.width,clcols=..) wihtout error
 
     # Concurrency & Thread-Safety Requirements
 
@@ -343,12 +350,12 @@ class TestGradientBatch:
 
     # 2. Snapshot isolation on pull and clock
 
-    
     # Clock & Idempotence Boundary Assumptions
 
     # 1. Clock & Idempotence Boundary Assumptions
 
     # 2. Monotonic Worker Iteration Clock Tracking
+
 
 @pytest.fixture
 def store():
@@ -356,16 +363,17 @@ def store():
 
     return WeightStore(width=2, learning_rate=0.1, default_value=0.0)
 
+
 class TestWeightStorePull:
     def test_lazy_initialization_and_snapshot_isolation(self, store):
-        # 5.2: "Absent keys read as the initial value"[cite: 11]
+        # "Absent keys read as the initial value"
         keys = KeyList([100, 200])
         values = store.pull(keys)
-        
+
         assert values.data == [0.0, 0.0, 0.0, 0.0]
         # Ensure lazy initialization: dictionary should still be empty
-        assert len(store._weights) == 0  
-        
+        assert len(store._weights) == 0
+
         # Verify snapshot isolation: mutating the returned data must not corrupt the store
         values.data[0] = 99.9
         assert store.pull(keys).data == [0.0, 0.0, 0.0, 0.0]
@@ -390,6 +398,7 @@ class TestWeightStorePull:
         # Pull the same key and check the clock snapshot
         values = store.pull(KeyList([1]))
         assert values.data == [-1.0, -2.0]
+
 
 class TestWeightStorePush:
     def test_width_and_length_validation(self, store):
@@ -416,7 +425,7 @@ class TestWeightStorePush:
             )
 
     def test_duplicate_keys_pre_aggregation(self, store):
-        # A1: The server aggregates pushed values[cite: 7]
+        # The server aggregates pushed values
         # Tests that duplicate keys in a sparse list are summed before applying the update rule
         keys = KeyList([42, 42])
         batch = GradientBatch(
@@ -424,13 +433,13 @@ class TestWeightStorePush:
             keys=keys,
             values=[5.0, 10.0, 15.0, 20.0],
             width=2,
-            iteration=1
+            iteration=1,
         )
-        
+
         # gradient for 42 becomes [5.0+15.0, 10.0+20.0] = [20.0, 30.0]
         # SGD: w <- 0.0 - (0.1 * [20.0, 30.0]) = [-2.0, -3.0]
         store.push(batch)
-        
+
         assert store.pull(KeyList([42])).data == [-2.0, -3.0]
 
     def test_all_or_nothing_atomicity(self, store):
@@ -439,66 +448,71 @@ class TestWeightStorePush:
             if g_vec[0] == 99.0:
                 raise ValueError("Simulated update rule failure")
             return [w - lr * g for w, g in zip(w_vec, g_vec)]
-            
+
         store.set_update_rule(faulty_update_rule)
-        
+
         batch = GradientBatch(
             task_id=TaskId(1, 1),
             keys=KeyList([1, 2]),
-            values=[10.0, 10.0, 99.0, 99.0], # 2nd key triggers failure
+            values=[10.0, 10.0, 99.0, 99.0],  # 2nd key triggers failure
             width=2,
-            iteration=1
+            iteration=1,
         )
-        
+
         with pytest.raises(ValueError):
             store.push(batch)
-            
+
         # The first key (1) should NOT be modified because the commit happens at the very end
         assert store.pull(KeyList([1, 2])).data == [0.0, 0.0, 0.0, 0.0]
 
     def test_monotonic_clock_update(self, store):
-        batch1 = GradientBatch(TaskId(2, 1), KeyList([1]), [0.0, 0.0], width=2, iteration=5)
+        batch1 = GradientBatch(
+            TaskId(2, 1), KeyList([1]), [0.0, 0.0], width=2, iteration=5
+        )
         ack1 = store.push(batch1)
         assert ack1.clock[2] == 5
-        
+
         # Pushing an older iteration must not roll the clock backward
-        batch2 = GradientBatch(TaskId(2, 2), KeyList([1]), [0.0, 0.0], width=2, iteration=3)
+        batch2 = GradientBatch(
+            TaskId(2, 2), KeyList([1]), [0.0, 0.0], width=2, iteration=3
+        )
         ack2 = store.push(batch2)
         assert ack2.clock[2] == 5
 
+
 class TestWeightStoreConcurrency:
     def test_concurrent_pushes_not_lost(self, store):
-        # A1: Concurrent pushes to one key must not be lost or corrupted
+        # Concurrent pushes to one key must not be lost or corrupted
         num_threads = 50
-        
+
         def push_worker(seq: int):
             batch = GradientBatch(
                 task_id=TaskId(1, seq),
                 keys=KeyList([99]),
                 values=[10.0, -10.0],
                 width=2,
-                iteration=1
+                iteration=1,
             )
             store.push(batch)
-            
-        threads = [threading.Thread(target=push_worker, args=(i,)) for i in range(num_threads)]
-        for t in threads: 
+
+        threads = [
+            threading.Thread(target=push_worker, args=(i,)) for i in range(num_threads)
+        ]
+        for t in threads:
             t.start()
-        for t in threads: 
+        for t in threads:
             t.join()
-            
+
         # SGD update: w <- w - 0.1 * g
         # Each thread applies: -1.0 to index 0, and +1.0 to index 1
         # 50 threads * -1.0 = -50.0. 50 threads * +1.0 = +50.0
         values = store.pull(KeyList([99]))
-        
+
         assert abs(values.data[0] - (-50.0)) < 1e-5
         assert abs(values.data[1] - 50.0) < 1e-5
 
-
-
     def test_concurrent_pushes_to_overlapping_keys_lose_no_updates(self) -> None:
-        """Requirement A1 & A4: Concurrent pushes to one key must not be lost or corrupted."""
+        """Concurrent pushes to one key must not be lost or corrupted."""
 
         num_workers = 16
         pushes_per_worker = 50
@@ -530,7 +544,9 @@ class TestWeightStoreConcurrency:
                 store.push(batch)
 
         with ThreadPoolExecutor(max_workers=num_workers) as pool:
-            futures = [pool.submit(worker_routine, w_id) for w_id in range(1, num_workers + 1)]
+            futures = [
+                pool.submit(worker_routine, w_id) for w_id in range(1, num_workers + 1)
+            ]
             for fut in futures:
                 fut.result()
 
@@ -547,7 +563,9 @@ class TestWeightStoreConcurrency:
             assert pulled.row(key_idx) == pytest.approx(expected_vec, rel=1e-11)
 
         # Verify every worker's final iteration was recorded in the store clock
-        assert pulled.clock == {w_id: pushes_per_worker for w_id in range(1, num_workers + 1)}
+        assert pulled.clock == {
+            w_id: pushes_per_worker for w_id in range(1, num_workers + 1)
+        }
 
     def test_task_id_generator_thread_safety(self) -> None:
         """Verify TaskIdGenerator produces strictly unique sequence numbers under contention."""
@@ -562,11 +580,11 @@ class TestWeightStoreConcurrency:
             return [gen.next_id() for _ in range(ids_per_thread)]
 
         with ThreadPoolExecutor(max_workers=num_threads) as pool:
-            results = [fut.result() for fut in [pool.submit(mint_batch) for _ in range(num_threads)]]
+            results = [
+                fut.result()
+                for fut in [pool.submit(mint_batch) for _ in range(num_threads)]
+            ]
 
         all_ids = [tid for sublist in results for tid in sublist]
         assert len(all_ids) == num_threads * ids_per_thread
         assert len(set(all_ids)) == num_threads * ids_per_thread
-
-
-

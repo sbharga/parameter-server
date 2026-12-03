@@ -18,7 +18,13 @@ try:
         w = hp.wait().data  # async: wait() blocks
         grad = [wi - si for wi, si in zip(w, w_star)]  # "compute"
         client.push(hp, grad, deps=[hp], iteration=t).wait()  # same keys as the pull
-        dist = sum((wi - si) ** 2 for wi, si in zip(client.pull((0, NUM_KEYS)).wait().data, w_star)) ** 0.5
+        dist = (
+            sum(
+                (wi - si) ** 2
+                for wi, si in zip(client.pull((0, NUM_KEYS)).wait().data, w_star)
+            )
+            ** 0.5
+        )
         print(f"iteration {t:2d}  distance to target {dist:.6f}")
 finally:
     cluster.shutdown()

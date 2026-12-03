@@ -1,4 +1,4 @@
-"""The global progress vector clock used by the consistency models (Part C4)."""
+"""The global progress vector clock used by the consistency models."""
 
 import threading
 
@@ -6,7 +6,8 @@ from parameter_server.models.vector_clock import dominates
 
 
 class ProgressClock:
-    """Vector clock of completed iterations, one entry per worker, shared by all clients (C4)."""
+    """Vector clock of completed iterations, one entry per worker, shared by all clients."""
+
     def __init__(self) -> None:
         self._clock: dict[int, int] = {}
         self._cond = threading.Condition()
@@ -37,8 +38,10 @@ class ProgressClock:
 
         with self._cond:
             self._cond.wait_for(
-                lambda: worker_id not in self._clock
-                or dominates(self._clock, {k: required for k in self._clock})
+                lambda: (
+                    worker_id not in self._clock
+                    or dominates(self._clock, {k: required for k in self._clock})
+                )
             )
 
     def min_clock(self) -> int:

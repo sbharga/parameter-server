@@ -5,12 +5,15 @@ import time
 
 class TaskHandle:
     """Future for a submitted task: task_id, keys, done() and wait()."""
+
     def __init__(self, record, keys, submitted_ns=None):
         self._record = record
         self.task_id = record.task_id
         self.keys = keys
         # When the request was sent (time.perf_counter_ns), so callers can measure latency.
-        self.submitted_ns = submitted_ns if submitted_ns is not None else time.perf_counter_ns()
+        self.submitted_ns = (
+            submitted_ns if submitted_ns is not None else time.perf_counter_ns()
+        )
 
     @property
     def retries(self) -> int:

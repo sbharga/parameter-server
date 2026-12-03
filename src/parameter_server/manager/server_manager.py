@@ -1,5 +1,4 @@
-"""Server manager (C2): tracks live servers and publishes a versioned ownership map."""
-
+"""Server manager: tracks live servers and publishes a versioned ownership map."""
 
 import threading
 import time
@@ -14,13 +13,13 @@ from parameter_server.models.ownership import (
 
 
 class ServerManager:
-    """Splits the key space into one contiguous range per live server (C1)."""
+    """Splits the key space into one contiguous range per live server."""
 
     def __init__(
-            self,
-            num_keys: int,
-            replication: int = 0,
-            heartbeat_timeout: float = 5.0,
+        self,
+        num_keys: int,
+        replication: int = 0,
+        heartbeat_timeout: float = 5.0,
     ):
         if num_keys <= 0:
             raise InvalidArgument("num_keys must be positive")
@@ -100,8 +99,7 @@ class ServerManager:
             failed = [
                 node_id
                 for node_id in self._live_nodes
-                if now - self._heartbeats.get(node_id, 0)
-                   > self._heartbeat_timeout
+                if now - self._heartbeats.get(node_id, 0) > self._heartbeat_timeout
             ]
 
             for node_id in failed:
@@ -126,22 +124,14 @@ class ServerManager:
             return
 
         # Calculate the start keys for each node based on the number of keys and the number of live nodes.
-        starts = [
-            i * self._num_keys // len(nodes)
-            for i in range(len(nodes))
-        ]
+        starts = [i * self._num_keys // len(nodes) for i in range(len(nodes))]
 
         entries = []
 
         # Build the ownership entries for each node, including primary and replica assignments.
         for index, primary in enumerate(nodes):
-            end = (
-                starts[index + 1]
-                if index + 1 < len(nodes)
-                else KEY_SPACE_END
-            )
+            end = starts[index + 1] if index + 1 < len(nodes) else KEY_SPACE_END
 
-            # for part F - didnt complete
             replicas = tuple(
                 nodes[(index + offset) % len(nodes)]
                 for offset in range(1, self._replication + 1)
@@ -172,17 +162,15 @@ class ServerManager:
     get_ownership_map = ownership_map
 
     def assignment_for(
-            self,
-            node_id: int,
+        self,
+        node_id: int,
     ) -> tuple[int, tuple[OwnershipEntry, ...]]:
         """Map version and the entries for which node_id is primary."""
 
         ownership = self.ownership_map()
 
         entries = tuple(
-            entry
-            for entry in ownership.entries
-            if entry.primary == node_id
+            entry for entry in ownership.entries if entry.primary == node_id
         )
 
         return ownership.version, entries

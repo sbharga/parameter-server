@@ -1,5 +1,4 @@
-"""Per-range vector clocks (C3)."""
-
+"""Per-range vector clocks."""
 
 import bisect
 
@@ -13,8 +12,8 @@ class RangeClocks:
     def __init__(self) -> None:
         """Begin with one range covering the whole key space and an empty clock."""
 
-        self._starts: list[int] = [0] # start of each range (last one is KEY_SPACE_END)
-        self._clocks: list[dict[int, int]] = [{}] # clock for each range
+        self._starts: list[int] = [0]  # start of each range (last one is KEY_SPACE_END)
+        self._clocks: list[dict[int, int]] = [{}]  # clock for each range
 
     def __len__(self) -> int:
         """Number of clocks (ranges) currently kept."""
@@ -60,8 +59,10 @@ class RangeClocks:
             lo = bisect.bisect_right(self._starts, start) - 1
             hi = bisect.bisect_left(self._starts, end)
             for clock in self._clocks[lo:hi]:
-                if any(clock.get(worker_id, 0) < iteration
-                       for worker_id, iteration in required.items()):
+                if any(
+                    clock.get(worker_id, 0) < iteration
+                    for worker_id, iteration in required.items()
+                ):
                     return False
         return True
 

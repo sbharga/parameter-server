@@ -39,6 +39,7 @@ def gated(gate: threading.Event, value=None, log=None, name=None):
         if log is not None:
             log.append(name)
         return value
+
     return fn
 
 
@@ -99,6 +100,7 @@ class TestRunning:
             def fn():
                 with lock:
                     log.append(name)
+
             return fn
 
         gate = threading.Event()

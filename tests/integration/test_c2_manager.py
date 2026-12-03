@@ -31,9 +31,7 @@ def start_node(node_id: int, learning_rate: float = 0.1):
 
     core = ServerCore(width=1, learning_rate=learning_rate)
 
-    server = grpc.server(
-        futures.ThreadPoolExecutor(max_workers=4)
-    )
+    server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
 
     servicer = ParameterServerServicer(
         core,
@@ -64,6 +62,7 @@ def broadcast_map(
     for node_id, proxy in proxies.items():
         proxy.update_assignment(node_id, ownership_map)
         proxy.map_version = ownership_map.version
+
 
 def stop_node(node) -> None:
     server, core, proxy, _ = node
@@ -162,9 +161,7 @@ def test_ownership_map_rejects_invalid_ranges():
     with pytest.raises(InvalidArgument):
         OwnershipMap(
             1,
-            (
-                OwnershipEntry(KeyRange(0, 100), primary=0),
-            ),
+            (OwnershipEntry(KeyRange(0, 100), primary=0),),
         )
 
     with pytest.raises(InvalidArgument):
@@ -224,10 +221,7 @@ def test_server_rejects_requests_for_ranges_it_does_not_own():
     nodes = [start_node(0), start_node(1)]
 
     try:
-        proxies = {
-            node_id: node[2]
-            for node_id, node in enumerate(nodes)
-        }
+        proxies = {node_id: node[2] for node_id, node in enumerate(nodes)}
 
         manager = ServerManager(num_keys=100)
         manager.register_server(0, nodes[0][3])
@@ -251,10 +245,7 @@ def test_managed_router_routes_range_requests_to_the_correct_nodes():
     nodes = [start_node(0), start_node(1)]
 
     try:
-        proxies = {
-            node_id: node[2]
-            for node_id, node in enumerate(nodes)
-        }
+        proxies = {node_id: node[2] for node_id, node in enumerate(nodes)}
 
         manager = ServerManager(num_keys=100)
         manager.register_server(0, nodes[0][3])
@@ -291,10 +282,7 @@ def test_managed_router_preserves_sparse_key_order_and_duplicates():
     nodes = [start_node(0), start_node(1), start_node(2)]
 
     try:
-        proxies = {
-            node_id: node[2]
-            for node_id, node in enumerate(nodes)
-        }
+        proxies = {node_id: node[2] for node_id, node in enumerate(nodes)}
 
         manager = ServerManager(num_keys=90)
         manager.register_server(0, nodes[0][3])
@@ -314,9 +302,7 @@ def test_managed_router_preserves_sparse_key_order_and_duplicates():
 
         client.push(keys, gradients, iteration=1).wait(1000)
 
-        values = client.pull(
-            KeyList([75, 10, 45])
-        ).wait(1000)
+        values = client.pull(KeyList([75, 10, 45])).wait(1000)
 
         assert values.keys == [75, 10, 45]
         assert values.data == pytest.approx([-0.1, -0.6, -0.3])
@@ -330,10 +316,7 @@ def test_managed_router_refreshes_after_a_topology_change():
     nodes = [start_node(0), start_node(1), start_node(2)]
 
     try:
-        proxies = {
-            node_id: node[2]
-            for node_id, node in enumerate(nodes)
-        }
+        proxies = {node_id: node[2] for node_id, node in enumerate(nodes)}
 
         manager = ServerManager(num_keys=90)
         manager.register_server(0, nodes[0][3])
@@ -368,10 +351,7 @@ def test_managed_router_refreshes_after_server_removal():
     nodes = [start_node(0), start_node(1)]
 
     try:
-        proxies = {
-            node_id: node[2]
-            for node_id, node in enumerate(nodes)
-        }
+        proxies = {node_id: node[2] for node_id, node in enumerate(nodes)}
 
         manager = ServerManager(num_keys=100)
         manager.register_server(0, nodes[0][3])
@@ -438,6 +418,7 @@ def test_managed_router_raises_after_retry_limit_is_exhausted():
 
     finally:
         stop_node(node)
+
 
 def test_pull_retry_after_partial_submit_uses_a_fresh_task_id():
     """A pull split over two servers: node 0 accepts its piece, node 1 says the map is stale."""

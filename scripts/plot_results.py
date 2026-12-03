@@ -28,7 +28,11 @@ def main() -> None:
 
     fig, (ax_c, ax_t, ax_s) = plt.subplots(3, 1, figsize=(8, 10))
 
-    ax_c.plot([int(r["iteration"]) for r in conv], [float(r["dist_to_target"]) for r in conv], "o-")
+    ax_c.plot(
+        [int(r["iteration"]) for r in conv],
+        [float(r["dist_to_target"]) for r in conv],
+        "o-",
+    )
     ax_c.set_yscale("log")
     ax_c.set_xlabel("iteration")
     ax_c.set_ylabel("||w - w*||")

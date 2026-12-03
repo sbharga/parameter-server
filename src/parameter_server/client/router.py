@@ -1,4 +1,4 @@
-"""Client-side routing over a range-partitioned cluster (C1) with a cached ownership map (C2)."""
+"""Client-side routing over a range-partitioned cluster with a cached ownership map."""
 
 import bisect
 import itertools
@@ -6,7 +6,12 @@ import threading
 import time
 import weakref
 
-from parameter_server.exceptions import DependencyFailed, ParameterServerError, NotOwner, StaleMap
+from parameter_server.exceptions import (
+    DependencyFailed,
+    ParameterServerError,
+    NotOwner,
+    StaleMap,
+)
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import MAX_UINT64, KeyList, KeyRange
 from parameter_server.models.task_id import TaskId
@@ -22,9 +27,13 @@ class RoutedTask:
     def __init__(self, task_id, keys, parts):
         self.task_id = task_id
         self.keys = keys
-        self.servers = {srv for srv, _ in parts}  # server objects: stable across map refreshes
+        self.servers = {
+            srv for srv, _ in parts
+        }  # server objects: stable across map refreshes
         self._records = [rec for _, rec in parts]
-        self.retries = 0  # stale-map retries ManagedRouter needed to submit it (ops.csv)
+        self.retries = (
+            0  # stale-map retries ManagedRouter needed to submit it (ops.csv)
+        )
 
     def done(self):
         """True once every sub-task has finished."""
@@ -37,19 +46,27 @@ class RoutedTask:
         deadline = None if timeout_ms is None else time.monotonic() + timeout_ms / 1000
         results = []
         for rec in self._records:
-            remaining = None if deadline is None else max(0, int((deadline - time.monotonic()) * 1000))
+            remaining = (
+                None
+                if deadline is None
+                else max(0, int((deadline - time.monotonic()) * 1000))
+            )
             results.append(rec.wait(remaining))
         if len(results) == 1:
             return results[0]
 
-        # Only so the merged result carries the Part A clock field (per-range clocks are C3).
+        # Only so the merged result carries the clock field.
         clock = {}
         for r in results:
             for w, t in r.clock.items():
                 clock[w] = max(clock.get(w, t), t)
 
         if isinstance(results[0], Ack):
-            return Ack(task_id=self.task_id, clock=clock, duplicate=all(a.duplicate for a in results))
+            return Ack(
+                task_id=self.task_id,
+                clock=clock,
+                duplicate=all(a.duplicate for a in results),
+            )
 
         if isinstance(self.keys, KeyRange):
             # Parts are in ascending key order.
@@ -58,8 +75,12 @@ class RoutedTask:
             rows = {}
             for v in results:
                 rows.update(v.to_dict())
-            data = [x for k in self.keys for x in rows[k]]  # caller's order and duplicates
-        return Values(keys=self.keys.to_keys(), data=data, width=results[0].width, clock=clock)
+            data = [
+                x for k in self.keys for x in rows[k]
+            ]  # caller's order and duplicates
+        return Values(
+            keys=self.keys.to_keys(), data=data, width=results[0].width, clock=clock
+        )
 
 
 class RangeRouter:
@@ -77,15 +98,23 @@ class RangeRouter:
         parts = []
         if isinstance(keys, KeyRange):
             for i, lo_b in enumerate(self._starts):
-                hi_b = self._starts[i + 1] if i + 1 < len(self._starts) else KEY_SPACE_END
+                hi_b = (
+                    self._starts[i + 1] if i + 1 < len(self._starts) else KEY_SPACE_END
+                )
                 lo, hi = max(keys.start, lo_b), min(keys.end, hi_b)
                 if lo < hi:
-                    sub = None if values is None else values[(lo - keys.start) * w : (hi - keys.start) * w]
+                    sub = (
+                        None
+                        if values is None
+                        else values[(lo - keys.start) * w : (hi - keys.start) * w]
+                    )
                     parts.append((i, KeyRange(lo, hi), sub))
         else:
             groups = {}
             for pos, k in enumerate(keys):
-                ks, vs = groups.setdefault(bisect.bisect_right(self._starts, k) - 1, ([], []))
+                ks, vs = groups.setdefault(
+                    bisect.bisect_right(self._starts, k) - 1, ([], [])
+                )
                 ks.append(k)
                 if values is not None:
                     vs.extend(values[pos * w : (pos + 1) * w])
@@ -104,7 +133,7 @@ class RangeRouter:
             if task is None or server in task.servers:
                 out.append(dep)  # the server validates it as before
                 continue
-            # Rare (the harness pushes to the keys it pulled, so deps are local); keeps A3 correct across servers.
+            # Rare (the harness pushes to the keys it pulled, so deps are local); keeps dependencies correct across servers.
             try:
                 task.wait()
             except ParameterServerError as exc:
@@ -117,7 +146,9 @@ class RangeRouter:
         parts = []
         for i, sub, _ in self._split(keys, None):
             srv = self._servers[i]
-            parts.append((srv, srv.submit_pull(task_id, sub, self._deps_for(srv, dep_ids))))
+            parts.append(
+                (srv, srv.submit_pull(task_id, sub, self._deps_for(srv, dep_ids)))
+            )
         task = RoutedTask(task_id, keys, parts)
         self._tasks[task_id] = task
         return task
@@ -125,11 +156,24 @@ class RangeRouter:
     def submit_push(self, task_id, keys, values, dep_ids, iteration=0):
         """Validate the whole push, then split it by owner and submit the parts one after another."""
 
-        batch = GradientBatch(task_id=task_id, keys=keys, values=values, width=self._width, iteration=iteration)
+        batch = GradientBatch(
+            task_id=task_id,
+            keys=keys,
+            values=values,
+            width=self._width,
+            iteration=iteration,
+        )
         parts = []
         for i, sub, sub_vals in self._split(keys, batch.values):
             srv = self._servers[i]
-            parts.append((srv, srv.submit_push(task_id, sub, sub_vals, self._deps_for(srv, dep_ids), iteration)))
+            parts.append(
+                (
+                    srv,
+                    srv.submit_push(
+                        task_id, sub, sub_vals, self._deps_for(srv, dep_ids), iteration
+                    ),
+                )
+            )
         task = RoutedTask(task_id, keys, parts)
         self._tasks[task_id] = task
         return task
@@ -141,9 +185,8 @@ class RangeRouter:
             server.register_update_rule(rule)
 
 
-
 class ManagedRouter:
-    """RangeRouter that follows the manager's ownership map (C2)."""
+    """RangeRouter that follows the manager's ownership map."""
 
     def __init__(self, manager, server_proxies, width=1, max_retries=3, links=None):
         self._manager = manager
@@ -151,7 +194,7 @@ class ManagedRouter:
         self._server_proxies = dict(server_proxies)  # node_id -> GrpcServerProxy
         self._width = width
         self._max_retries = max_retries
-        self._tasks = weakref.WeakValueDictionary()  # one registry across refreshes (see C1)
+        self._tasks = weakref.WeakValueDictionary()  # one registry across refreshes
         self._router = None
         self._retry_seq = itertools.count()
         self._retry_lock = threading.Lock()
@@ -160,7 +203,10 @@ class ManagedRouter:
     def refresh_map(self):
         """Fetch the manager's map, connect to any new server and rebuild the RangeRouter."""
 
-        from parameter_server.grpc.client import GrpcServerProxy  # local import: avoids a cycle
+        from parameter_server.grpc.client import (
+            GrpcServerProxy,
+        )  # local import: avoids a cycle
+
         ownership = self._manager.ownership_map()
         addresses = self._manager.addresses
         for entry in ownership.entries:
@@ -170,9 +216,11 @@ class ManagedRouter:
                 )
         for proxy in self._server_proxies.values():
             proxy.map_version = ownership.version
-        partitions = [(e.key_range.start, self._server_proxies[e.primary]) for e in ownership.entries]
+        partitions = [
+            (e.key_range.start, self._server_proxies[e.primary])
+            for e in ownership.entries
+        ]
         self._router = RangeRouter(partitions, width=self._width, tasks=self._tasks)
-
 
     def submit_pull(self, task_id, keys, dep_ids):
         """Pull with retry. Each retry uses a fresh TaskId, which is safe because a pull changes nothing."""
@@ -193,7 +241,9 @@ class ManagedRouter:
 
         for attempt in range(self._max_retries):
             try:
-                task = self._router.submit_push(task_id, keys, values, dep_ids, iteration)
+                task = self._router.submit_push(
+                    task_id, keys, values, dep_ids, iteration
+                )
                 task.retries = attempt
                 return task
             except (NotOwner, StaleMap):

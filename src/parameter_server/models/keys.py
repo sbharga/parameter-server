@@ -1,5 +1,4 @@
-"""Key specifications (A1): KeyRange for dense ranges, KeyList for sparse keys. Keys are uint64."""
-
+"""Key specifications: KeyRange for dense ranges, KeyList for sparse keys. Keys are uint64."""
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -10,19 +9,17 @@ from parameter_server.exceptions import InvalidArgument
 
 MAX_UINT64 = (1 << 64) - 1
 
+
 def validate_uint64(k: int, *, allow_upper_bound: bool = False) -> None:
     """Validate that `k` is an integer within uint64 bounds [0, 2^64 - 1]."""
 
     if isinstance(k, bool) or not isinstance(k, int):
-        raise InvalidArgument(
-            f"Key must be an integer, got {type(k).__name__} ({k!r})"
-        )
+        raise InvalidArgument(f"Key must be an integer, got {type(k).__name__} ({k!r})")
     limit = (MAX_UINT64 + 1) if allow_upper_bound else MAX_UINT64
     if not (0 <= k <= limit):
-        raise InvalidArgument(
-            f"Key {k} is out of uint64 bounds [0, {limit}]"
-        )
-    
+        raise InvalidArgument(f"Key {k} is out of uint64 bounds [0, {limit}]")
+
+
 class KeySpec(ABC):
     """Common interface of KeyRange and KeyList."""
 
@@ -40,8 +37,7 @@ class KeySpec(ABC):
 
     @abstractmethod
     def signature(self) -> str:
-        """Compact, deterministic description of the keys. Used to detect a TaskId reused for different keys.
-        """
+        """Compact, deterministic description of the keys. Used to detect a TaskId reused for different keys."""
 
     @property
     def is_empty(self) -> bool:
@@ -55,9 +51,11 @@ class KeySpec(ABC):
 
         return len(self)
 
+
 @dataclass(frozen=True)
 class KeyRange(KeySpec):
     """Contiguous, half-open range ``[begin, end)`` -- the *dense* form of a key specification."""
+
     start: int
     end: int
 
@@ -67,7 +65,9 @@ class KeyRange(KeySpec):
         validate_uint64(self.start)
         validate_uint64(self.end, allow_upper_bound=True)
         if self.start > self.end:
-            raise InvalidArgument(f"Start {self.start} cannot be greater than end {self.end}. swap the bounds")
+            raise InvalidArgument(
+                f"Start {self.start} cannot be greater than end {self.end}. swap the bounds"
+            )
 
     def __len__(self) -> int:
         return self.end - self.start
@@ -119,7 +119,7 @@ class KeyList(KeySpec):
         for key in key_tuple:
             validate_uint64(key)
 
-        object.__setattr__(self, "keys", key_tuple)     
+        object.__setattr__(self, "keys", key_tuple)
 
     def __len__(self) -> int:
         return len(self.keys)
@@ -151,4 +151,3 @@ class KeyList(KeySpec):
         for k in self.keys:
             hasher.update(k.to_bytes(8, byteorder="little", signed=False))
         return f"L:{len(self.keys)}:{hasher.hexdigest()}"
-    

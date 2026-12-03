@@ -1,4 +1,4 @@
-"""Fault and membership scenarios (spec 5.6)."""
+"""Fault and membership scenarios."""
 
 import threading
 import time
@@ -50,7 +50,9 @@ class ScenarioEngine:
 
             for ev in list(pending):
                 time_hit = ev.at.time_s is not None and elapsed_s >= ev.at.time_s
-                iter_hit = ev.at.iteration is not None and slowest_iter >= ev.at.iteration
+                iter_hit = (
+                    ev.at.iteration is not None and slowest_iter >= ev.at.iteration
+                )
 
                 if time_hit or iter_hit:
                     self._fire(ev)
@@ -75,8 +77,6 @@ class ScenarioEngine:
                 for _ in range(max(1, ev.count)):
                     new_id = max(self.workers.keys(), default=0) + 1
                     existing = next(iter(self.workers.values()))
-                    # Part E is not attempted: the newcomer starts at iteration 1, so under a
-                    # finite tau it holds the others back until it catches up.
                     w = WorkerEmulator(
                         worker_id=new_id,
                         client=self.cluster.connect(worker_id=new_id),
@@ -106,7 +106,6 @@ class ScenarioEngine:
                 threading.Timer(ev.duration_s, _heal).start()
         except Exception as e:
             outcome = f"ERROR: {e}"
-
 
         self.metrics.record_event(
             EventRecord(

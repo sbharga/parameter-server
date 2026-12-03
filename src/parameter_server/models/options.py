@@ -22,7 +22,9 @@ class ConsistencyMode(str, Enum):
             ) from None
 
 
-def required_iteration(iteration: int, consistency: "ConsistencyMode | str", tau: int = 0) -> int:
+def required_iteration(
+    iteration: int, consistency: "ConsistencyMode | str", tau: int = 0
+) -> int:
     """The last iteration every worker must have completed before ``iteration`` may start."""
 
     mode = ConsistencyMode.parse(consistency)

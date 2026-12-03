@@ -1,4 +1,4 @@
-"""Starts and controls a local cluster of server processes (Part B, spec 5.2)."""
+"""Starts and controls a local cluster of server processes."""
 
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ class ClusterHandle:
         return node_id, address
 
     def _publish_map(self) -> None:
-        """Send the manager's current map to every live server (C2 'publishes the ownership map')."""
+        """Send the manager's current map to every live server."""
 
         ownership = self.manager.ownership_map()
         for node_id, proxy in self.proxies.items():
@@ -109,16 +109,23 @@ class ClusterHandle:
     def connect(self, worker_id: int, read_only: bool = False) -> ParameterServerClient:
         """Return a client connected to the cluster, with a router that uses the current map."""
 
-        proxies = {n: GrpcServerProxy(a, node_id=n, links=self.links) for n, a in self.addresses.items()}
-        router = ManagedRouter(self.manager, proxies, width=self.width, links=self.links)
+        proxies = {
+            n: GrpcServerProxy(a, node_id=n, links=self.links)
+            for n, a in self.addresses.items()
+        }
+        router = ManagedRouter(
+            self.manager, proxies, width=self.width, links=self.links
+        )
         progress = None if read_only else self.progress
         return ParameterServerClient(router, worker_id=worker_id, progress=progress)
 
     def ownership_map(self) -> list[tuple[KeyRange, NodeId, list[NodeId]]]:
         """Current map as (range, primary, replicas) tuples."""
 
-        return [(e.key_range, e.primary, list(e.replicas)) for e in self.manager.ownership_map().entries]
-
+        return [
+            (e.key_range, e.primary, list(e.replicas))
+            for e in self.manager.ownership_map().entries
+        ]
 
     @staticmethod
     def _wait_until_ready(
@@ -176,7 +183,7 @@ class ClusterHandle:
         self._publish_map()
 
     def add_server(self) -> NodeId:
-        """Spawn a new server process under load (Part E will give it a range)."""
+        """Spawn a new server process under load."""
 
         node_id, _ = self._spawn_server()
         return node_id
@@ -215,7 +222,7 @@ class ClusterHandle:
         """Add a link between two nodes with the specified delay and jitter."""
 
         if drop_p > 0:
-            raise NotImplementedError("drop_link / partition are not implemented (Part F)")
+            raise NotImplementedError("drop_link / partition are not implemented")
         for node in (a, b):
             if node in self.addresses:
                 self.links[node] = (delay_ms, jitter_ms)

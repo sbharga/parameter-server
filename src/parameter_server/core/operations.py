@@ -1,11 +1,11 @@
-"""Server-side update rules (A1): SGD (default) and additive."""
-
+"""Server-side update rules: SGD (default) and additive."""
 
 from typing import Callable
 from parameter_server.exceptions import InvalidArgument
 
 # Signature: (w_vec, g_vec, learning_rate) -> new_w_vec
 UpdateRule = Callable[[list[float], list[float], float], list[float]]
+
 
 # Default SGD update rule implementation.
 def sgd_update_rule(w_vec: list[float], g_vec: list[float], lr: float) -> list[float]:
@@ -22,6 +22,7 @@ def add_update_rule(w_vec: list[float], g_vec: list[float], lr: float) -> list[f
             f"add_update_rule: weight width {len(w_vec)} != gradient width {len(g_vec)}"
         )
     return [w + lr * g for w, g in zip(w_vec, g_vec)]
+
 
 def require_update_rule(rule: object) -> UpdateRule:
     """Return rule if it is callable, else raise InvalidArgument."""

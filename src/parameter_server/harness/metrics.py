@@ -1,5 +1,4 @@
-"""Measurement records and output files (spec 5.7); the source of the X1-X3 numbers."""
-
+"""Measurement records and output files; the source of the X1-X3 numbers."""
 
 import csv
 from bisect import bisect_right
@@ -9,6 +8,7 @@ from pathlib import Path
 import threading
 
 from parameter_server.models.keys import KeyRange, KeySpec
+
 
 @dataclass(frozen=True)
 class OpRecord:
@@ -32,8 +32,10 @@ class IterationRecord:
     iteration: int
     t_start: int
     t_end: int
-    staleness: int  # 5.7: current iteration minus iteration of the freshest data in the pull
-    lag: int        # iterations behind the slowest worker when the pull was sent (<= tau)
+    staleness: (
+        int  # 5.7: current iteration minus iteration of the freshest data in the pull
+    )
+    lag: int  # iterations behind the slowest worker when the pull was sent (<= tau)
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,7 @@ class EventRecord:
     args: str
     outcome: str
 
+
 def _pct(vals: list[float], p: float) -> float:
     """p-th percentile (nearest rank); 0 for an empty list."""
 
@@ -64,11 +67,11 @@ def _pct(vals: list[float], p: float) -> float:
     return s[idx]
 
 
-# Wire-size model for ops.csv (Part D optimisations are measured against this baseline).
+# Wire-size model for ops.csv.
 HEADER_BYTES = 16  # task id + op tag per message
-KEY_BYTES = 8      # uint64 per explicit key
-RANGE_BYTES = 16   # [start, end) of a dense range
-VALUE_BYTES = 8    # float64
+KEY_BYTES = 8  # uint64 per explicit key
+RANGE_BYTES = 16  # [start, end) of a dense range
+VALUE_BYTES = 8  # float64
 
 
 def estimate_wire_bytes(op: str, keys: KeySpec, width: int) -> tuple[int, int]:
@@ -153,7 +156,7 @@ class MetricsCollector:
         last = max(self.convergence, key=lambda r: r.ts_ns, default=None)
 
         # Throughput while every worker is still running: once the first worker finishes only
-        # the stragglers are left, and the whole-run average hides the consistency effect (C5).
+        # the stragglers are left, and the whole-run average hides the consistency effect.
         ends: dict[int, int] = {}
         for r in self.iterations:
             ends[r.worker] = max(ends.get(r.worker, 0), r.t_end)
@@ -164,8 +167,12 @@ class MetricsCollector:
         return {
             "duration_s": run_duration_s,
             "iterations": len(self.iterations),
-            "throughput_iters_per_s": len(self.iterations) / run_duration_s if run_duration_s > 0 else 0.0,
-            "throughput_all_active_iters_per_s": n_active / ((t1 - t0) / 1e9) if t1 > t0 else 0.0,
+            "throughput_iters_per_s": len(self.iterations) / run_duration_s
+            if run_duration_s > 0
+            else 0.0,
+            "throughput_all_active_iters_per_s": n_active / ((t1 - t0) / 1e9)
+            if t1 > t0
+            else 0.0,
             "max_staleness": max(stale, default=0),
             "bytes_out": sum(r.bytes_out for r in self.ops),
             "bytes_in": sum(r.bytes_in for r in self.ops),

@@ -41,6 +41,7 @@ def grpc_server():
         server.stop(grace=0)
         core.shutdown(wait=True)
 
+
 def test_pull_and_push_round_trip(grpc_server):
     _, proxy = grpc_server
 
@@ -98,9 +99,7 @@ def test_timeout_does_not_cancel_task(grpc_server):
     gate = threading.Event()
     dependency_id = TaskId(99, 1)
 
-    core.scheduler.submit(
-        TaskRecord(dependency_id, lambda: gate.wait(5))
-    )
+    core.scheduler.submit(TaskRecord(dependency_id, lambda: gate.wait(5)))
 
     handle = proxy.submit_push(
         TaskId(3, 1),
@@ -241,7 +240,9 @@ def test_task_id_reuse_with_different_keys_raises_invalid_argument(grpc_server):
     proxy.submit_push(task_id, KeyList([30]), [1.0, 1.0], [], iteration=1).wait(1000)
 
     with pytest.raises(InvalidArgument):
-        proxy.submit_push(task_id, KeyList([31]), [1.0, 1.0], [], iteration=1).wait(1000)
+        proxy.submit_push(task_id, KeyList([31]), [1.0, 1.0], [], iteration=1).wait(
+            1000
+        )
 
 
 def test_concurrent_pushes_over_grpc_do_not_lose_updates(grpc_server):
@@ -315,7 +316,9 @@ def test_unavailable_raised_when_server_is_stopped():
     proxy = GrpcServerProxy(f"127.0.0.1:{port}")
     try:
         # Confirm it works while alive
-        assert proxy.submit_pull(TaskId(1, 1), KeyList([0]), []).wait(1000).data == [0.0]
+        assert proxy.submit_pull(TaskId(1, 1), KeyList([0]), []).wait(1000).data == [
+            0.0
+        ]
 
         # Stop the server and verify the client gets Unavailable
         server.stop(grace=0).wait()
