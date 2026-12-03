@@ -15,11 +15,12 @@ class TaskHandle:
     @property
     def retries(self) -> int:
         """How many times the client re-sent this request after a stale ownership map."""
+
         return getattr(self._record, "retries", 0)
 
-    # A timeout does not cancel the task, so wait() can be called again.
     def wait(self, timeout_ms=None):
         """Return the result or raise the task's error. A Timeout does not cancel the task."""
+
         return self._record.wait(timeout_ms)
 
     def done(self):

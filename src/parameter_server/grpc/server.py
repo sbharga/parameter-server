@@ -44,7 +44,7 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
 
     def __init__(self, core: ServerCore, node_id: int = 0, grpc_server: grpc.Server | None = None):
         self.core = core
-        self.node_id = node_id # added for C2
+        self.node_id = node_id
         self._grpc_server = grpc_server
         self.records: dict[TaskId, TaskRecord] = {}
         self.records_lock = threading.Lock()
@@ -58,7 +58,7 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
             # convert protobuf messages to python models
             task_id = task_id_from_proto(request.task_id)
             keys = key_spec_from_proto(request.keys)
-            self.validate_request(request, keys)  # Part C2 - validate ownership before submitting the pull request
+            self.validate_request(request, keys)
             dependencies = [task_id_from_proto(dep) for dep in request.dependencies]
             record = self.core.submit_pull(task_id, keys, dependencies)
         # handle exceptions and abort the gRPC call with appropriate status codes
@@ -89,7 +89,7 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
             # convert protobuf messages to python models
             task_id = task_id_from_proto(request.task_id)
             keys = key_spec_from_proto(request.keys)
-            self.validate_request(request, keys)  # Part C2 - validate ownership before submitting the push request
+            self.validate_request(request, keys)
             values_list = list(request.values)
             dependencies = [task_id_from_proto(dep) for dep in request.dependencies]
             record = self.core.submit_push(
@@ -167,8 +167,6 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
             f"unexpected task result type: {type(result).__name__}",
         )
 
-    # Status and Shutdown methods are added to the ParameterServerServicer class to handle status queries and server shutdown requests.
-
     def Status(self, request, context):
         """Report a task's status without blocking."""
 
@@ -234,9 +232,8 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         for entry in assignment.entries_for(keys):
             if entry.primary != self.node_id:
                 raise NotOwner("NOT_OWNER")
-# The `serve` function initializes and starts the gRPC server, setting up the `ParameterServerServicer` to handle incoming
-# requests. It listens on the specified address and waits for termination, ensuring that the server core is properly
-# shut down when the server stops.
+
+
 def serve(
     address: str = "127.0.0.1:50051",
     core: ServerCore | None = None,

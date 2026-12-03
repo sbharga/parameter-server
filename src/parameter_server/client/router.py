@@ -1,8 +1,4 @@
-"""Client-side routing over a range-partitioned cluster (C1) with a cached ownership map (C2).
-
-A request spanning several servers is split into one sub-request per owner and the
-results are merged. Atomicity of a push is therefore per server, not cluster-wide.
-"""
+"""Client-side routing over a range-partitioned cluster (C1) with a cached ownership map (C2)."""
 
 import bisect
 import itertools
@@ -17,7 +13,7 @@ from parameter_server.models.task_id import TaskId
 from parameter_server.models.values import Ack, Values
 
 KEY_SPACE_END = MAX_UINT64 + 1  # exclusive end of the last partition
-RETRY_SEQ_BASE = 1 << 63        # see ManagedRouter._retry_id
+RETRY_SEQ_BASE = 1 << 63  # see ManagedRouter._retry_id
 
 
 class RoutedTask:
@@ -26,21 +22,17 @@ class RoutedTask:
     def __init__(self, task_id, keys, parts):
         self.task_id = task_id
         self.keys = keys
-        self.servers = {srv for srv, _ in parts}   # server objects: stable across map refreshes
+        self.servers = {srv for srv, _ in parts}  # server objects: stable across map refreshes
         self._records = [rec for _, rec in parts]
         self.retries = 0  # stale-map retries ManagedRouter needed to submit it (ops.csv)
 
     def done(self):
         """True once every sub-task has finished."""
+
         return all(r.done() for r in self._records)
 
-    # A timeout does not cancel the sub-tasks, so wait() can be called again.
     def wait(self, timeout_ms=None):
-        """Wait for all sub-tasks and merge their results.
-
-        Ack: duplicate only if every part was. Values: returned in the caller's key order.
-        The clock is the element-wise max of the parts' clocks (C3).
-        """
+        """Wait for all sub-tasks and merge their results."""
 
         deadline = None if timeout_ms is None else time.monotonic() + timeout_ms / 1000
         results = []
@@ -80,6 +72,7 @@ class RangeRouter:
 
     def _split(self, keys, values):
         """Return ``[(partition, sub_keys, sub_values_or_None)]``."""
+
         w = self._width
         parts = []
         if isinstance(keys, KeyRange):
@@ -104,6 +97,7 @@ class RangeRouter:
 
     def _deps_for(self, server, dep_ids):
         """Dependencies this server can see; others are waited on here."""
+
         out = []
         for dep in dep_ids:
             task = self._tasks.get(dep)
@@ -119,6 +113,7 @@ class RangeRouter:
 
     def submit_pull(self, task_id, keys, dep_ids):
         """Split a pull by owner and submit each part under the same TaskId."""
+
         parts = []
         for i, sub, _ in self._split(keys, None):
             srv = self._servers[i]
@@ -141,25 +136,22 @@ class RangeRouter:
 
     def register_update_rule(self, rule):
         """Set the update rule on every server."""
+
         for server in self._servers:
             server.register_update_rule(rule)
 
 
 
 class ManagedRouter:
-    """RangeRouter that follows the manager's ownership map (C2).
-
-    On StaleMap or NotOwner it refreshes the map and retries, up to max_retries attempts,
-    with no backoff.
-    """
+    """RangeRouter that follows the manager's ownership map (C2)."""
 
     def __init__(self, manager, server_proxies, width=1, max_retries=3, links=None):
         self._manager = manager
         self._links = links  # delay_link settings, passed to proxies created on refresh
-        self._server_proxies = dict(server_proxies)   # node_id -> GrpcServerProxy
+        self._server_proxies = dict(server_proxies)  # node_id -> GrpcServerProxy
         self._width = width
         self._max_retries = max_retries
-        self._tasks = weakref.WeakValueDictionary()   # one registry across refreshes (see C1)
+        self._tasks = weakref.WeakValueDictionary()  # one registry across refreshes (see C1)
         self._router = None
         self._retry_seq = itertools.count()
         self._retry_lock = threading.Lock()
@@ -197,11 +189,7 @@ class ManagedRouter:
                 task_id = self._retry_id(task_id.worker_id)
 
     def submit_push(self, task_id, keys, values, dep_ids, iteration=0):
-        """Push with retry under the same TaskId, so a server that already applied its part ignores it.
-
-        This relies on range boundaries being unchanged: a part with different keys under the
-        same id is rejected as InvalidArgument.
-        """
+        """Push with retry under the same TaskId, so a server that already applied its part ignores it."""
 
         for attempt in range(self._max_retries):
             try:
@@ -216,7 +204,6 @@ class ManagedRouter:
     def _retry_id(self, worker_id):
         """New TaskId for a pull retry, from the top half of the sequence space (never used by clients)."""
 
-        # Retry ids use the top half of the sequence-number space, which a client never reaches.
         with self._retry_lock:
             return TaskId(worker_id, RETRY_SEQ_BASE + next(self._retry_seq))
 

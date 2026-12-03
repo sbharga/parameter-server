@@ -18,7 +18,7 @@ from parameter_server.models.ownership import (
 
 
 def task_id_to_proto(task_id: TaskId) -> parameter_server_pb2.TaskId:
-    """Encode a KeyRange. An end of 2^64 does not fit in uint64, so it is sent as 0."""
+    """Encode a TaskId."""
 
     return parameter_server_pb2.TaskId(
         worker_id=task_id.worker_id,
@@ -27,7 +27,7 @@ def task_id_to_proto(task_id: TaskId) -> parameter_server_pb2.TaskId:
 
 
 def task_id_from_proto(proto_task_id: parameter_server_pb2.TaskId) -> TaskId:
-    """Decode a KeyRange, reading an end of 0 as 2^64."""
+    """Decode a TaskId."""
 
     return TaskId(
         worker_id=proto_task_id.worker_id,
@@ -95,12 +95,16 @@ def ack_from_proto(proto_ack: parameter_server_pb2.Ack) -> Ack:
 
 
 def key_range_to_proto(key_range):
+    """Encode a KeyRange. An end of 2^64 does not fit in uint64, so it is sent as 0."""
+
     return parameter_server_pb2.KeyRange(
         start=key_range.start,
         end=0 if key_range.end == KEY_SPACE_END else key_range.end,
     )
 
 def key_range_from_proto(proto):
+    """Decode a KeyRange, reading an end of 0 as 2^64."""
+
     return KeyRange(
         start=proto.start,
         end=KEY_SPACE_END if proto.end == 0 else proto.end,

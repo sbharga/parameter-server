@@ -5,13 +5,9 @@ from parameter_server.exceptions import InvalidArgument
 from parameter_server.models.keys import KeyList, KeyRange, KeySpec
 
 
-# Turns whatever the worker passed into a KeyRange or KeyList. Bad bounds raise InvalidArgument here.
 def normalize_target(target):
-    """Turn target into a KeySpec.
+    """Turn target into a KeySpec."""
 
-    Accepts a KeySpec, an earlier handle (reuses its keys), a single int, a (begin, end)
-    tuple, a range or a list. Raises InvalidArgument otherwise.
-    """
     if isinstance(target, KeySpec):
         return target
 
@@ -40,9 +36,9 @@ def normalize_target(target):
     )
 
 
-# Replaces each handle with its TaskId. TaskRecord rejects anything that is not a TaskId.
 def normalize_deps(deps):
     """Replace each handle in deps with its TaskId."""
+
     task_ids = []
     for dep in deps:
         if isinstance(dep, TaskHandle):

@@ -14,7 +14,6 @@ def sgd_update_rule(w_vec: list[float], g_vec: list[float], lr: float) -> list[f
     return [w - lr * g for w, g in zip(w_vec, g_vec)]
 
 
-# Alternative additive update rule implementation.
 def add_update_rule(w_vec: list[float], g_vec: list[float], lr: float) -> list[float]:
     """Additive rule: w <- w + lr * g."""
 

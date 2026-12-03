@@ -68,10 +68,7 @@ class GrpcTaskHandle:
         self._wait_lock = threading.Lock()
 
     def wait(self, timeout_ms: int | None = None):
-        """Return the result, sharing one Wait RPC between concurrent waiters.
-
-        The server forgets a task once its result is collected, so the result is cached here.
-        """
+        """Return the result, sharing one Wait RPC between concurrent waiters."""
 
         if self._done:
             return self._result
@@ -139,12 +136,12 @@ class GrpcServerProxy:
         self.node_id = node_id
         self.channel = grpc.insecure_channel(address, options=GRPC_OPTIONS)
         self.stub = parameter_server_pb2_grpc.ParameterServerStub(self.channel)
-        self.map_version = 0  # C2: track the current ownership map version
-        # Section 5.6 delay_link: {node_id: (delay_ms, jitter_ms)}, shared with the ClusterHandle.
+        self.map_version = 0
         self._links = links if links is not None else {}
 
     def _delay(self) -> None:
         """Add the configured link latency (plus or minus jitter) before a request to this server."""
+
         delay_ms, jitter_ms = self._links.get(self.node_id, (0.0, 0.0))
         ms = delay_ms + random.uniform(-jitter_ms, jitter_ms)
         if ms > 0:
@@ -192,7 +189,7 @@ class GrpcServerProxy:
         # Return a GrpcTaskRecord or GrpcTaskHandle object
         return GrpcTaskHandle(self.stub, task_id, keys)
 
-    def update_assignment(self, node_id: int, ownership_map) -> None: # C2
+    def update_assignment(self, node_id: int, ownership_map) -> None:
         """Give the server a new ownership map (C2)."""
 
         request = parameter_server_pb2.UpdateAssignmentRequest(
@@ -204,7 +201,7 @@ class GrpcServerProxy:
         except grpc.RpcError as exc:
             raise map_rpc_error(exc) from exc
 
-    def get_ownership_map(self): # C2
+    def get_ownership_map(self):
         """Read the map the server currently holds (C2)."""
 
         try:
