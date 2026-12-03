@@ -1,16 +1,23 @@
-# Part C1: client-side routing over a range-partitioned cluster. A request that spans several
-# servers is split into one sub-request per owning server, and the sub-results are merged.
+"""Client-side routing over a range-partitioned cluster (C1) with a cached ownership map (C2).
+
+A request spanning several servers is split into one sub-request per owner and the
+results are merged. Atomicity of a push is therefore per server, not cluster-wide.
+"""
 
 import bisect
+import itertools
+import threading
 import time
 import weakref
 
 from parameter_server.exceptions import DependencyFailed, ParameterServerError, NotOwner, StaleMap
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import MAX_UINT64, KeyList, KeyRange
+from parameter_server.models.task_id import TaskId
 from parameter_server.models.values import Ack, Values
 
 KEY_SPACE_END = MAX_UINT64 + 1  # exclusive end of the last partition
+RETRY_SEQ_BASE = 1 << 63        # see ManagedRouter._retry_id
 
 
 class RoutedTask:
@@ -21,8 +28,10 @@ class RoutedTask:
         self.keys = keys
         self.servers = {srv for srv, _ in parts}   # server objects: stable across map refreshes
         self._records = [rec for _, rec in parts]
+        self.retries = 0  # stale-map retries ManagedRouter needed to submit it (ops.csv)
 
     def done(self):
+        """True once every sub-task has finished."""
         return all(r.done() for r in self._records)
 
     # A timeout does not cancel the sub-tasks, so wait() can be called again.
@@ -56,17 +65,6 @@ class RoutedTask:
 
 
 class RangeRouter:
-    """Routes requests over static range partitions (the C1 design choice).
-
-    Static range partitioning rather than consistent hashing: a dense range request lands on
-    1-2 servers instead of every server, and the workload's ``scatter`` option already spreads
-    hot sparse keys.
-
-    ``partitions`` is ``[(start_key, server), ...]`` sorted by start; the first start must be 0.
-    Partition i owns ``[start_i, start_{i+1})`` and the last owns up to ``KEY_SPACE_END``.
-    Each ``server`` is anything with ``submit_pull`` / ``submit_push`` / ``register_update_rule``.
-    """
-
     def __init__(self, partitions, width=1, tasks=None):
         self._starts = [s for s, _ in partitions]
         self._servers = [srv for _, srv in partitions]
@@ -142,13 +140,16 @@ class RangeRouter:
 class ManagedRouter:
     """C2 wrapper around C1's RangeRouter that caches and refreshes the ownership map."""
 
-    def __init__(self, manager, server_proxies, width=1, max_retries=3):
+    def __init__(self, manager, server_proxies, width=1, max_retries=3, links=None):
         self._manager = manager
+        self._links = links  # delay_link settings, passed to proxies created on refresh
         self._server_proxies = dict(server_proxies)   # node_id -> GrpcServerProxy
         self._width = width
         self._max_retries = max_retries
         self._tasks = weakref.WeakValueDictionary()   # one registry across refreshes (see C1)
         self._router = None
+        self._retry_seq = itertools.count()
+        self._retry_lock = threading.Lock()
         self.refresh_map()
 
     def refresh_map(self):
@@ -157,31 +158,46 @@ class ManagedRouter:
         addresses = self._manager.addresses
         for entry in ownership.entries:
             if entry.primary not in self._server_proxies:
-                self._server_proxies[entry.primary] = GrpcServerProxy(addresses[entry.primary])
+                self._server_proxies[entry.primary] = GrpcServerProxy(
+                    addresses[entry.primary], node_id=entry.primary, links=self._links
+                )
         for proxy in self._server_proxies.values():
             proxy.map_version = ownership.version
         partitions = [(e.key_range.start, self._server_proxies[e.primary]) for e in ownership.entries]
         self._router = RangeRouter(partitions, width=self._width, tasks=self._tasks)
 
 
-    def _call_with_retry(self, fn, *args, **kwargs):
+    def submit_pull(self, task_id, keys, dep_ids):
+        # A pull changes nothing, so each retry uses a fresh TaskId.  Re-using the old id would be
+        # rejected ("already in flight") by any server that accepted its piece of the first attempt.
         for attempt in range(self._max_retries):
             try:
-                return fn(*args, **kwargs)
+                task = self._router.submit_pull(task_id, keys, dep_ids)
+                task.retries = attempt
+                return task
+            except (NotOwner, StaleMap):
+                if attempt == self._max_retries - 1:
+                    raise
+                self.refresh_map()
+                task_id = self._retry_id(task_id.worker_id)
+
+    def submit_push(self, task_id, keys, values, dep_ids, iteration=0):
+        # A push keeps its TaskId on retry: a server that already applied its piece recognises
+        # the id and does not apply it twice.
+        for attempt in range(self._max_retries):
+            try:
+                task = self._router.submit_push(task_id, keys, values, dep_ids, iteration)
+                task.retries = attempt
+                return task
             except (NotOwner, StaleMap):
                 if attempt == self._max_retries - 1:
                     raise
                 self.refresh_map()
 
-    def submit_pull(self, task_id, keys, dep_ids):
-        return self._call_with_retry(
-            lambda: self._router.submit_pull(task_id, keys, dep_ids)
-        )
-
-    def submit_push(self, task_id, keys, values, dep_ids, iteration=0):
-        return self._call_with_retry(
-            lambda: self._router.submit_push(task_id, keys, values, dep_ids, iteration)
-        )
+    def _retry_id(self, worker_id):
+        # Retry ids use the top half of the sequence-number space, which a client never reaches.
+        with self._retry_lock:
+            return TaskId(worker_id, RETRY_SEQ_BASE + next(self._retry_seq))
 
     def register_update_rule(self, rule):
         self._router.register_update_rule(rule)

@@ -438,3 +438,32 @@ def test_managed_router_raises_after_retry_limit_is_exhausted():
 
     finally:
         stop_node(node)
+
+def test_pull_retry_after_partial_submit_uses_a_fresh_task_id():
+    """A pull split over two servers: node 0 accepts its piece, node 1 says the map is stale.
+
+    The retry must not reuse the TaskId, or node 0 rejects it as already in flight.
+    """
+    nodes = [start_node(0), start_node(1), start_node(2)]
+
+    try:
+        proxies = {node_id: node[2] for node_id, node in enumerate(nodes)}
+
+        manager = ServerManager(num_keys=90)
+        manager.register_server(0, nodes[0][3])
+        manager.register_server(1, nodes[1][3])
+        router = ManagedRouter(manager=manager, server_proxies=proxies, width=1)
+        client = ParameterServerClient(router, worker_id=6)
+
+        # The map changes; nodes 1 and 2 learn it, node 0 has no map so it accepts anything.
+        manager.register_server(2, nodes[2][3])
+        for node_id in (1, 2):
+            proxies[node_id].update_assignment(node_id, manager.ownership_map())
+
+        values = client.pull(KeyRange(0, 90)).wait(1000)
+
+        assert len(values.data) == 90
+
+    finally:
+        for node in nodes:
+            stop_node(node)
