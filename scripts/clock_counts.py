@@ -1,12 +1,6 @@
 """C3 evidence: how many vector clocks one server keeps under different workloads.
 
-Feeds the harness's key streams into a WeightStore that owns the whole key space.
-
-    uv run python scripts/clock_counts.py
-
-Aligned dense ranges keep a small, fixed number of clocks. Dense ranges at random offsets
-and sparse keys keep splitting ranges, so the count keeps growing. It is limited by the
-number of distinct boundaries, since clocks are never merged.
+uv run python scripts/clock_counts.py
 """
 
 import dataclasses

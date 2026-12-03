@@ -54,7 +54,6 @@ class EventRecord:
     args: str
     outcome: str
 
-# Calculate the p-th percentile of a list of values.
 def _pct(vals: list[float], p: float) -> float:
     """p-th percentile (nearest rank); 0 for an empty list."""
 
@@ -74,6 +73,7 @@ VALUE_BYTES = 8    # float64
 
 def estimate_wire_bytes(op: str, keys: KeySpec, width: int) -> tuple[int, int]:
     """(bytes_out, bytes_in) for one pull or push.  Keys are sent with every request."""
+
     n = len(keys)
     key_bytes = RANGE_BYTES if isinstance(keys, KeyRange) else KEY_BYTES * n
     values = VALUE_BYTES * n * width
@@ -94,11 +94,7 @@ def _write_csv(path: Path, rows: list, cls) -> None:
 
 
 class MetricsCollector:
-    """Aggregate the records.
-
-    throughput_all_active counts only the period before the first worker finishes, so a
-    straggler's tail does not hide the effect of the consistency model (X3).
-    """
+    """Aggregate the records."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -124,12 +120,8 @@ class MetricsCollector:
             self.events.append(r)
 
     def t_rec_s(self, window_s: float = 1.0, frac: float = 0.9) -> float | None:
-        """Recovery time after the first kill_* event.
+        """Recovery time after the first kill_* event."""
 
-        Baseline = iterations completed in the window_s before the kill. T_rec = delay from the
-        kill to the start of the first window_s window that completes >= frac * baseline.
-        None if there was no kill, no baseline, or throughput never recovered.
-        """
         kills = [e.ts_ns for e in self.events if e.action.startswith("kill")]
         if not kills:
             return None
@@ -188,6 +180,7 @@ class MetricsCollector:
 
     def write_all(self, out_dir: str | Path, run_duration_s: float) -> dict:
         """Write ops/iterations/convergence/events CSVs and summary.json; return the summary."""
+
         out = Path(out_dir)
         out.mkdir(parents=True, exist_ok=True)
         with self._lock:

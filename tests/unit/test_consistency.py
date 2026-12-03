@@ -9,6 +9,7 @@ from parameter_server.client.progress import ProgressClock
 
 def blocked(fn, timeout_s=0.2) -> threading.Event:
     """Run fn in a thread; return an event that is set when fn returns."""
+
     finished = threading.Event()
     threading.Thread(target=lambda: (fn(), finished.set()), daemon=True).start()
     finished.wait(timeout_s)
@@ -22,13 +23,13 @@ def make_clients(core, n, progress=None):
 
 def run_iteration(client, t, mode="eventual", tau=0):
     """One pull -> push cycle on key 0, then publish progress (the push is acked)."""
+
     hp = client.pull(KeyRange(0, 1), iteration=t, consistency=mode, tau=tau)
     hp.wait(1000)
     client.push(hp, [1.0], deps=[hp], iteration=t)
     client.flush()
 
 
-# ---------------------------------------------------------------- ProgressClock
 def test_wait_until_blocks_until_every_worker_catches_up():
     clock = ProgressClock()
     for w in (1, 2):
@@ -65,7 +66,6 @@ def test_min_clock_is_the_slowest_worker():
     assert clock.min_clock() == 3
 
 
-# ---------------------------------------------------------------- client-side bound
 def test_acked_pushes_advance_the_clients_clock_entry():
     with ServerCore() as core:
         progress, (c1,) = make_clients(core, 1)

@@ -22,6 +22,7 @@ def eventually(condition, timeout_s: float = 5.0) -> bool:
     """Poll ``condition`` until true.  The scheduler processes a finished task
     on its pool thread just *after* the task's done-event fires, so bookkeeping
     checks need a short grace period."""
+
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         if condition():
@@ -32,6 +33,7 @@ def eventually(condition, timeout_s: float = 5.0) -> bool:
 
 def gated(gate: threading.Event, value=None, log=None, name=None):
     """A task body that blocks until ``gate`` is set."""
+
     def fn():
         assert gate.wait(5), "gate never opened"
         if log is not None:

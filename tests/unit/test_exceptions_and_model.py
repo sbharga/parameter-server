@@ -59,7 +59,6 @@ class TestTaskId:
         [t.join() for t in threads]
         assert len(out) == len(set(out)) == 4000
 
-# ----------------------------------------------------------------- Key Specs
 
 class TestKeys:
     def test_range_is_half_open(self):
@@ -92,6 +91,7 @@ class TestKeys:
 
     def test_empty_key_range_edge_case(self) -> None:
         """Rubric Dimension 1 Exemplary: empty ranges [k, k) handled cleanly."""
+
         empty = KeyRange(5, 5)
         assert len(empty) == 0
         assert empty.is_empty
@@ -102,7 +102,6 @@ class TestKeys:
         with pytest.raises(InvalidArgument):
             KeyRange(20, 19)
 
-    # KeyList tests
     @pytest.mark.parametrize("bad", [-1, 2**64, 1.5, "7", True])
     def test_keylist_rejects_bad_keys(self, bad):
         with pytest.raises(InvalidArgument):
@@ -130,6 +129,7 @@ class TestKeys:
 
     def test_sparse_key_list_preserves_order_and_duplicates(self) -> None:
         """Rubric Dimension 1 Exemplary: duplicate keys preserved for summation."""
+
         kl = KeyList([42, 7, 42, 100])
         assert len(kl) == 4
         assert not kl.is_empty
@@ -154,7 +154,6 @@ class TestKeys:
         with pytest.raises(InvalidArgument):
             KeyList(bad_input)  # type: ignore[arg-type]
 
-# ----------------------------------------------------------------- Values and Ack
 class TestValuesAndAck:
     def test_values_allows_empty_payload(self):
         values = Values(width=1, data=[], keys=[])
@@ -200,6 +199,7 @@ class TestValuesAndAck:
 
     def test_values_vector_width_greater_than_1(self) -> None:
         """Rubric Dimension 1 Exemplary: width > 1 support."""
+
         v = Values(keys=[100, 200], data=[1, 2, 3, 4, 5, 6], width=3)
         assert v.row(0) == [1.0, 2.0, 3.0]
         assert v.row(1) == [4.0, 5.0, 6.0]
@@ -292,8 +292,6 @@ class TestGradientBatch:
         with pytest.raises(InvalidArgument, match="must be finite"):
             GradientBatch(task_id=task_id, keys=keys, values=values, width=1)   
 
-
-    # test for normal Gradient batch 
     def test_valid_gradient_batch(self):
         task_id = TaskId(0, 1)
         keys = KeyList([1, 2])
@@ -355,6 +353,7 @@ class TestGradientBatch:
 @pytest.fixture
 def store():
     """Provides a fresh WeightStore with width=2, lr=0.1, default=0.0."""
+
     return WeightStore(width=2, learning_rate=0.1, default_value=0.0)
 
 class TestWeightStorePull:
@@ -500,6 +499,7 @@ class TestWeightStoreConcurrency:
 
     def test_concurrent_pushes_to_overlapping_keys_lose_no_updates(self) -> None:
         """Requirement A1 & A4: Concurrent pushes to one key must not be lost or corrupted."""
+
         num_workers = 16
         pushes_per_worker = 50
         width = 3
@@ -551,6 +551,7 @@ class TestWeightStoreConcurrency:
 
     def test_task_id_generator_thread_safety(self) -> None:
         """Verify TaskIdGenerator produces strictly unique sequence numbers under contention."""
+
         gen = TaskIdGenerator(worker_id=1)
         num_threads = 12
         ids_per_thread = 200

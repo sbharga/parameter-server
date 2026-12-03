@@ -1,9 +1,4 @@
-"""Fault and membership scenarios (spec 5.6).
-
-Events from the config fire at a wall-clock time or when the slowest live worker reaches
-an iteration, and are logged to events.csv. Dropping links and partitions need Part F
-and are recorded as errors.
-"""
+"""Fault and membership scenarios (spec 5.6)."""
 
 import threading
 import time

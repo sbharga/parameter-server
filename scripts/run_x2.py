@@ -1,10 +1,6 @@
 """X2: does it scale?  Same workload on 1, 2, 4 and 8 servers.
 
 usage: uv run python scripts/run_x2.py configs/x2_scaling.yaml
-
-Writes one result folder per server count (results/x2/s<N>) and a table in results/x2/summary.csv
-with throughput and pull/push latency.  Both latencies are full round trips: pull until the
-values come back, push until its Ack comes back.
 """
 
 import csv

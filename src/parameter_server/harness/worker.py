@@ -99,6 +99,7 @@ class WorkerEmulator:
 
     def leave(self) -> None:
         """Stop counting this worker in the bound (finished, or killed)."""
+
         self.client.leave()
         self.pulled.leave(self.worker_id)
 
@@ -120,11 +121,7 @@ class WorkerEmulator:
             self.leave()  # even after a crash, so the others are not blocked by the bound
 
     def _loop(self, T, mode, tau, width) -> None:
-        """The iterations: pull, compute, push, record.
-
-        In sequential mode no worker pushes iteration t until all have pulled it, so all compute
-        on the same weights, as the X1 formula assumes.
-        """
+        """The iterations: pull, compute, push, record."""
 
         for t in range(1, T + 1):
             if self.killed:
@@ -173,12 +170,8 @@ class WorkerEmulator:
             self.client.flush()  # make sure every push is applied before leaving
 
     def _record(self, t, t_start, K, width, pull_ms, pull_retries, W, slowest) -> None:
-        """Record the pull and the iteration, including staleness and lag (spec 5.7).
+        """Record the pull and the iteration, including staleness and lag (spec 5.7)."""
 
-        staleness: (t - 1) minus the latest iteration of any other worker in the pull's clock.
-        lag: how far the slowest worker was behind when the pull was sent (at most tau).
-
-        """
         now = time.time_ns()
         p_out, p_in = estimate_wire_bytes("pull", K, width)
 

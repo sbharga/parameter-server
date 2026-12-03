@@ -32,6 +32,7 @@ def core():
 def gate_task(core: ServerCore, gate: threading.Event, task_id: TaskId) -> TaskRecord:
     """Submit a do-nothing task that finishes only when ``gate`` is set; used as
     a dependency to hold other tasks back."""
+
     return core.scheduler.submit(TaskRecord(task_id, lambda: gate.wait(5)))
 
 
@@ -63,6 +64,7 @@ class TestPullAndPush:
 
     def test_ranges_and_lists_agree(self):
         """A4: 'ranges and key lists agree'."""
+
         grads = [float(i) for i in range(20)]  # 10 keys * width 2
         with ServerCore(width=2, learning_rate=LR) as a, ServerCore(width=2, learning_rate=LR) as b:
             a.submit_push(tid(1), KeyRange(10, 20), grads).wait(WAIT_MS)
@@ -104,6 +106,7 @@ class TestEagerValidation:
 class TestDependencies:
     def test_push_waits_for_its_dependency(self, core):
         """A3/A4: dependencies are honoured -- the push is not applied early."""
+
         gate = threading.Event()
         gate_task(core, gate, tid(100))
         push = core.submit_push(tid(1), KeyList([3]), [10.0, 10.0], dep_ids=[tid(100)])
@@ -256,11 +259,8 @@ class TestShutdown:
 
 class TestEndToEnd:
     def test_single_worker_sequential_training_matches_oracle(self):
-        """Mini X1: target_diff gradients, one worker, tau = 0.
+        """Mini X1: target_diff gradients, one worker, tau = 0."""
 
-        Each iteration w <- w - lr * (w - w*), so after T iterations
-        ||w(T) - w*|| = |1 - lr|^T * ||w(0) - w*||.
-        """
         keys = KeyRange(0, 50)
         w_star = [math.sin(k) for k in range(50)]
         T = 20

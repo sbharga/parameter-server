@@ -9,6 +9,7 @@ from parameter_server.exceptions import InvalidArgument
 @pytest.fixture
 def store():
     """Provides a fresh WeightStore with width=2, lr=0.1, default=0.0."""
+
     return WeightStore(width=2, learning_rate=0.1, default_value=0.0)
 
 class TestWeightStorePull:

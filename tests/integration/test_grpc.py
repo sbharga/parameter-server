@@ -186,6 +186,7 @@ from parameter_server.harness.cluster import ClusterHandle
 
 def test_key_range_and_key_list_equivalence(grpc_server):
     """Dense KeyRange and sparse KeyList must read/write the exact same weights."""
+
     _, proxy = grpc_server
 
     # Push using a dense range [10, 13) -> keys 10, 11, 12 (width=2 -> 6 floats)
@@ -211,6 +212,7 @@ def test_key_range_and_key_list_equivalence(grpc_server):
 
 def test_push_retry_is_idempotent_over_grpc(grpc_server):
     """Retrying a push with the same TaskId must not double-apply the gradient."""
+
     _, proxy = grpc_server
     task_id = TaskId(11, 1)
 
@@ -232,6 +234,7 @@ def test_push_retry_is_idempotent_over_grpc(grpc_server):
 
 def test_task_id_reuse_with_different_keys_raises_invalid_argument(grpc_server):
     """Reusing a TaskId for a different key set must return InvalidArgument."""
+
     _, proxy = grpc_server
     task_id = TaskId(12, 1)
 
@@ -243,6 +246,7 @@ def test_task_id_reuse_with_different_keys_raises_invalid_argument(grpc_server):
 
 def test_concurrent_pushes_over_grpc_do_not_lose_updates(grpc_server):
     """Multiple threads pushing concurrently over gRPC must aggregate all gradients."""
+
     _, proxy = grpc_server
     num_workers = 8
     pushes_per_worker = 10
@@ -280,6 +284,7 @@ def test_concurrent_pushes_over_grpc_do_not_lose_updates(grpc_server):
 
 def test_parameter_server_client_works_transparently_over_grpc(grpc_server):
     """Verify the public ParameterServerClient API works unchanged over GrpcServerProxy."""
+
     _, proxy = grpc_server
     client = ParameterServerClient(proxy, worker_id=7)
 
@@ -297,6 +302,7 @@ def test_parameter_server_client_works_transparently_over_grpc(grpc_server):
 
 def test_unavailable_raised_when_server_is_stopped():
     """Calling a stopped gRPC server must map to Unavailable, not raw grpc.RpcError."""
+
     core = ServerCore(width=1, learning_rate=0.1, max_workers=2)
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=4))
     parameter_server_pb2_grpc.add_ParameterServerServicer_to_server(
@@ -322,6 +328,7 @@ def test_unavailable_raised_when_server_is_stopped():
 
 def test_cluster_handle_subprocess_lifecycle_and_kill():
     """End-to-end test of ClusterHandle spawning, serving, and abruptly killing a server process."""
+
     cluster = ClusterHandle.start(servers=1, replication=0)
     try:
         client = cluster.connect(worker_id=1)

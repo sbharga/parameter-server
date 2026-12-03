@@ -1,9 +1,6 @@
 """X3 (C5): every consistency model, with and without a straggler, from one base config.
 
-    uv run python scripts/run_c5.py configs/c5_base.yaml
-
-Also runs a large learning rate (eta*m = 1.92, near the sequential stability limit of 2).
-Writes results/c5/<run>/ and a table in results/c5/summary.csv.
+uv run python scripts/run_c5.py configs/c5_base.yaml
 """
 
 import csv

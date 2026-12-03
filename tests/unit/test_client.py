@@ -32,6 +32,7 @@ def client(core):
 
 def hold_back(core, gate):
     """A task that finishes only when ``gate`` is set; pass GATE_ID in ``deps`` to delay a call."""
+
     core.scheduler.submit(TaskRecord(GATE_ID, lambda: gate.wait(5)))
 
 
@@ -55,6 +56,7 @@ class TestNormalizeTarget:
 class TestClient:
     def test_worker_loop_reuses_keys_from_pull_handle(self, client):
         """A2: pull, push to the same keys via the handle, wait."""
+
         hp = client.pull((0, 3))
         hq = client.push(hp, [1.0, 2.0, 3.0], deps=[hp], iteration=1)
         assert hp.wait(WAIT_MS).data == [0.0] * 3  # the pull ran before the push
@@ -98,7 +100,6 @@ class TestClient:
         client.push(2, [3.0]).wait(WAIT_MS)
         assert client.pull(2).wait(WAIT_MS).data == pytest.approx([3.0 * LR])
 
-    # simple test for pulling keys 10,20 and 30, pushing values to them, and checking the updated values
     def test_pull_push_multiple_keys(self, client):
         # Pull initial values for keys 10, 20, 30
         pull_handle = client.pull([10, 20, 30])

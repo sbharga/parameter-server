@@ -1,9 +1,6 @@
 """Plots for X2 (scaling) and X3/C5 (consistency) from the result folders.
 
 usage: uv run python scripts/plot_experiments.py
-
-Reads results/x2/summary.csv and results/c5/*, writes results/x2/x2.png and results/c5/x3.png.
-(For a single run's convergence / throughput-over-time / staleness use scripts/plot_results.py.)
 """
 
 import csv

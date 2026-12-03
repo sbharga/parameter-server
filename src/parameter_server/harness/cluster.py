@@ -23,6 +23,7 @@ NodeId = int
 
 def _find_free_port(host: str = "127.0.0.1") -> int:
     """Ask the OS for an unused localhost port to avoid collisions between runs."""
+
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind((host, 0))
         return s.getsockname()[1]
@@ -51,9 +52,7 @@ class ClusterHandle:
         self.processes: dict[NodeId, subprocess.Popen] = {}
         self.addresses: dict[NodeId, str] = {}
         self.proxies: dict[NodeId, GrpcServerProxy] = {}
-        # delay_link settings {server node_id: (delay_ms, jitter_ms)}, read by every GrpcServerProxy.
         self.links: dict[NodeId, tuple[float, float]] = {}
-        # C4: the global progress vector clock shared by every worker's client.
         self.progress = ProgressClock()
         self._next_node_id: NodeId = 0
 
@@ -64,6 +63,7 @@ class ClusterHandle:
 
     def _spawn_server(self) -> tuple[NodeId, str]:
         """Spawn a single gRPC parameter server process and wait until it is ready."""
+
         node_id = self._next_node_id
         self._next_node_id += 1
 
@@ -101,12 +101,14 @@ class ClusterHandle:
 
     def _publish_map(self) -> None:
         """Send the manager's current map to every live server (C2 'publishes the ownership map')."""
+
         ownership = self.manager.ownership_map()
         for node_id, proxy in self.proxies.items():
             proxy.update_assignment(node_id, ownership)
 
     def connect(self, worker_id: int, read_only: bool = False) -> ParameterServerClient:
         """Return a client connected to the cluster, with a router that uses the current map."""
+
         proxies = {n: GrpcServerProxy(a, node_id=n, links=self.links) for n, a in self.addresses.items()}
         router = ManagedRouter(self.manager, proxies, width=self.width, links=self.links)
         progress = None if read_only else self.progress
@@ -125,6 +127,7 @@ class ClusterHandle:
         timeout_s: float = 10.0,
     ) -> None:
         """Block until the gRPC port accepts connections or the process crashes."""
+
         deadline = time.monotonic() + timeout_s
         channel = grpc.insecure_channel(address)
         ready = grpc.channel_ready_future(channel)  # one future, so one polling thread
@@ -149,6 +152,7 @@ class ClusterHandle:
     @classmethod
     def start(cls, servers: int = 1, replication: int = 0, opts=None) -> ClusterHandle:
         """Start a new cluster with the given number of servers and replication factor."""
+
         num_keys = opts.model.num_keys if opts else 1000
         width = opts.model.value_width if opts else 1
         lr = opts.model.learning_rate if opts else 0.01
@@ -157,6 +161,7 @@ class ClusterHandle:
 
     def kill(self, node: NodeId) -> None:
         """Abruptly terminate a server process (SIGKILL-style)."""
+
         proc = self.processes.pop(node, None)
         if proc is not None and proc.poll() is None:
             proc.kill()
@@ -172,11 +177,13 @@ class ClusterHandle:
 
     def add_server(self) -> NodeId:
         """Spawn a new server process under load (Part E will give it a range)."""
+
         node_id, _ = self._spawn_server()
         return node_id
 
     def remove_server(self, node: NodeId) -> None:
         """Gracefully shut down a server process."""
+
         proxy = self.proxies.pop(node, None)
         if proxy is not None:
             try:
@@ -215,5 +222,6 @@ class ClusterHandle:
 
     def shutdown(self) -> None:
         """Gracefully shut down all running server processes."""
+
         for node_id in list(self.processes.keys()):
             self.remove_server(node_id)

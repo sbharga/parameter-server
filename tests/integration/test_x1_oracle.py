@@ -1,9 +1,4 @@
-"""X1 (Section 5.5): in sequential mode the measured distance must match the formula
-||w(t) - w*|| = |1 - eta*m|^t * ||w(0) - w*||  to numerical precision.
-
-Runs a tiny experiment end to end: real server processes, the manager, routing over two
-servers, the worker threads and the observer.
-"""
+"""X1 (Section 5.5): in sequential mode the measured distance matches |1 - eta*m|^t * ||w(0) - w*||."""
 
 import csv
 

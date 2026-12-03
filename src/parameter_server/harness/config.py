@@ -22,6 +22,7 @@ class ConsistencyConfig:
 
     def __post_init__(self) -> None:
         """Check the mode and tau are consistent."""
+
         mode = str(self.mode).lower()
         if mode not in {"sequential", "eventual", "bounded"}:
             raise ValueError(f"unsupported consistency mode: {self.mode!r}")

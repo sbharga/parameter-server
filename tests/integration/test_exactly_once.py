@@ -1,10 +1,4 @@
-"""End-to-end correctness under concurrency and relaxed consistency (Sections 5.5 and 2.6).
-
-* gradient: fixed -> the final weights do not depend on timing, so any lost or duplicated push
-  changes the answer.  Run over 3 servers, value width 2, sparse Zipf keys (requests split
-  across servers), several concurrent workers, and every consistency model.
-* bounded delay -> no worker ever starts iteration t before every worker finished t - tau - 1.
-"""
+"""End-to-end correctness under concurrency and relaxed consistency (Sections 5.5 and 2.6)."""
 
 import csv
 

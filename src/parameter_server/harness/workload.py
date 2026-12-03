@@ -12,6 +12,7 @@ from parameter_server.models.values import Values
 
 def fixed_gradient(worker_id: int, t: int, key: int, j: int) -> float:
     """Deterministic gradient for gradient.type == "fixed". Dyadic, so float sums are exact."""
+
     return ((worker_id * 31 + t * 17 + key * 7 + j * 3) % 16 + 1) / 16
 
 
@@ -47,6 +48,7 @@ class WorkloadGenerator:
 
     def worker_rng(self, worker_id: int) -> random.Random:
         """Key-sampling stream of one worker. Used for nothing else, so the oracle can replay it."""
+
         return random.Random(f"{self.config.seed}:keys:{worker_id}")
 
     def sample_keys(self, rng: random.Random) -> KeySpec:

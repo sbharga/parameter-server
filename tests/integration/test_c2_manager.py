@@ -440,10 +440,8 @@ def test_managed_router_raises_after_retry_limit_is_exhausted():
         stop_node(node)
 
 def test_pull_retry_after_partial_submit_uses_a_fresh_task_id():
-    """A pull split over two servers: node 0 accepts its piece, node 1 says the map is stale.
+    """A pull split over two servers: node 0 accepts its piece, node 1 says the map is stale."""
 
-    The retry must not reuse the TaskId, or node 0 rejects it as already in flight.
-    """
     nodes = [start_node(0), start_node(1), start_node(2)]
 
     try:

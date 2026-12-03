@@ -4,15 +4,16 @@ import time
 
 from parameter_server.harness.cluster import ClusterHandle
 from parameter_server.harness.config import ExperimentConfig, load_config
-from parameter_server.harness.metrics import MetricsCollector # MetricsCollector needs to be implemented
+from parameter_server.harness.metrics import MetricsCollector
 from parameter_server.client.progress import ProgressClock
 from parameter_server.harness.scenario import ScenarioEngine
 from parameter_server.harness.worker import Observer, WorkerEmulator
-from parameter_server.harness.workload import WorkloadGenerator # WorkloadGenerator needs to be implemented
+from parameter_server.harness.workload import WorkloadGenerator
 
 
 def run_experiment(config: ExperimentConfig) -> dict:
     """Section 5.1 Driver: launches cluster, spawns workers, runs scenario, writes results."""
+
     workload = WorkloadGenerator(config)
     metrics = MetricsCollector()
 
