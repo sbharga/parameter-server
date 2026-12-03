@@ -23,12 +23,7 @@ def add_update_rule(w_vec: list[float], g_vec: list[float], lr: float) -> list[f
     return [w + lr * g for w, g in zip(w_vec, g_vec)]
 
 def require_update_rule(rule: object) -> UpdateRule:
-    """Return ``rule`` if it is callable, else raise ``InvalidArgumentError``.
-
-    Called when a rule is *registered*, so the mistake (e.g. passing the result
-    of a call instead of the function) surfaces immediately rather than on the
-    first push.
-    """
+    """Return ``rule`` if it is callable, else raise ``InvalidArgumentError``."""
     if not callable(rule):
         raise InvalidArgument(
             f"update rule must be callable (w_vec, g_vec, lr) -> new_w_vec, got "

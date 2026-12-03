@@ -14,6 +14,7 @@ from parameter_server import (
     Unavailable,
     Values,
 )
+from parameter_server.core.operations import add_update_rule, sgd_update_rule
 from parameter_server.core.server_core import ServerCore
 from parameter_server.grpc import parameter_server_pb2, parameter_server_pb2_grpc
 from parameter_server.grpc.conversion import (
@@ -26,19 +27,11 @@ from parameter_server.grpc.conversion import (
     values_to_proto, ownership_map_to_proto, ownership_map_from_proto,
 )
 from parameter_server.models import OwnershipMap
+from parameter_server import NotOwner, StaleMap
 
-from parameter_server import (
-    Ack,
-    DependencyFailed,
-    InvalidArgument,
-    NotOwner,
-    StaleMap,
-    TaskId,
-    TaskRecord,
-    Timeout,
-    Unavailable,
-    Values,
-)
+# Update rules a server can be started with (A1).  A Python function cannot be sent over
+# gRPC, so the rule is chosen by name when the server process starts.
+UPDATE_RULES = {"sgd": sgd_update_rule, "add": add_update_rule}
 
 
 class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer):
@@ -255,7 +248,12 @@ if __name__ == "__main__":
     parser.add_argument("--width", type=int, default=1)
     parser.add_argument("--learning-rate", type=float, default=0.01)
     parser.add_argument("--node-id", type=int, default=0)
+    parser.add_argument("--update-rule", choices=sorted(UPDATE_RULES), default="sgd")
     args = parser.parse_args()
 
-    core = ServerCore(width=args.width, learning_rate=args.learning_rate)
+    core = ServerCore(
+        width=args.width,
+        learning_rate=args.learning_rate,
+        update_rule=UPDATE_RULES[args.update_rule],
+    )
     serve(address=args.address, core=core, node_id=args.node_id)

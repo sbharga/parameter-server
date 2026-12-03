@@ -2,20 +2,14 @@
 
 import math
 import threading
-from parameter_server.core.operations import UpdateRule, sgd_update_rule
+
+from parameter_server.core.operations import UpdateRule, require_update_rule, sgd_update_rule
 from parameter_server.exceptions import InvalidArgument
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import KeySpec
-from parameter_server.storage.range_clocks import RangeClocks
 from parameter_server.models.values import Ack, Values
+from parameter_server.storage.range_clocks import RangeClocks
 
-from parameter_server.core.operations import (
-    UpdateRule,
-    require_update_rule,
-    sgd_update_rule,
-)
-from collections.abc import Mapping
-from parameter_server.exceptions import DependencyFailed, InvalidArgument
 
 class WeightStore:
     # From section 5.3
@@ -132,21 +126,6 @@ class WeightStore:
             )
         return keys
 
-    # used for idempotent check of applied pushes
-    def _applied_pushes(self) -> dict[tuple[int, int], tuple[KeySpec, int]]:
-        """Return a copy of the applied pushes table.
-
-        The key is (worker_id, iteration), the value is (keys, width).
-        """
-        with self._lock:
-            return dict(self._applied_pushes)
-
-    # ------------------------------------------------------------------
-    # init_weights
-    # ------------------------------------------------------------------
-        
-
-
 # pull ===========================================
     def pull(self, keys: KeySpec) -> Values:
         """Return the current weights for keys, in the order given
@@ -195,12 +174,9 @@ class WeightStore:
         aggregated_gradients = batch.aggregate_by_key()
 
         with self._lock: # only one thread can apply a push at a time
-            # 1. Idempotent check: if the task id has already been applied, return the original ack with duplicate=True
-           # if batch.task_id in self._applied_pushes():
-            #    original_ack = self._applied_pushes()[batch.task_id]
-             #   return Ack(task_id=batch.task_id, clock=original_ack[1], duplicate=True)
+            # Duplicate pushes are filtered out by ServerCore before they get here.
 
-            # 2. All or nothing: computing new rows without touching self._weights, so if the 
+            # 1. All or nothing: computing new rows without touching self._weights, so if the 
             # update rule raises, nothing is applied
             new_rows = {}
             for key, gradient in aggregated_gradients.items():
@@ -211,7 +187,7 @@ class WeightStore:
                 updated_weights = self._update_rule(current_weights, gradient, self._learning_rate)
                 new_rows[key] = updated_weights
 
-            # 3. Commit the new rows to the store
+            # 2. Commit the new rows to the store
             self._weights.update(new_rows) # big update for atomicity, instead of one row at a time
 
 
