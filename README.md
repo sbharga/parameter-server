@@ -26,6 +26,12 @@ uv run python examples/quickstart.py
 Without uv: create a venv, activate it, run `pip install -e . pytest matplotlib`, then run the same
 commands without `uv run`.
 
+To start a single server by hand:
+
+```
+uv run python -m parameter_server.grpc.server --address 127.0.0.1:50051 --width 1 --learning-rate 0.01 --node-id 0 --update-rule sgd
+```
+
 ## Quick start
 
 `examples/quickstart.py` starts a 2-server cluster and trains towards a hidden target vector. The
@@ -94,40 +100,88 @@ Errors all subclass `ParameterServerError` and stay distinct over gRPC:
 - `Unavailable` - server down or shutting down
 - `Timeout` - `wait(timeout_ms)` ran out
 
-## Running experiments
+## Running the experiments
 
-Each experiment is a YAML config in `configs/` with a seed, so the same file gives the same key
-sets, compute times and gradients. To run one:
+All experiments use seed 42. The configs are in `configs/`. Results are written to `results/`,
+which already holds our results, so re-running an experiment overwrites them.
+
+Any single config can be run with:
+
+```
+uv run python -m parameter_server.harness.driver --config <config file>
+```
+
+Each run writes `ops.csv`, `iterations.csv`, `convergence.csv`, `events.csv` and `summary.json`.
+
+### X1: is aggregation correct?
 
 ```
 uv run python -m parameter_server.harness.driver --config configs/x1_aggregation_correctness.yaml
+uv run python scripts/plot_results.py results/x1
 ```
 
-The driver starts the server processes and the manager, runs one thread per worker plus an
-observer, fires any scenario events, and writes `ops.csv`, `iterations.csv`, `convergence.csv`,
-`events.csv` and `summary.json` to the `output.dir` in the config.
+4 servers, 4 workers, sequential, all 10,000 keys pushed every iteration, 50 iterations,
+eta = 0.05. The distance to the target should shrink by exactly `|1 - 0.05 * 4| = 0.8` each
+iteration. The same check runs automatically in `tests/integration/test_x1_oracle.py`.
 
-Experiments we ran:
-
-- X1 (aggregation correctness): the command above, results in `results/x1/`. Also checked by
-  `tests/integration/test_x1_oracle.py`.
-- X2 (scaling, 1-8 servers): `uv run python scripts/run_x2.py configs/x2_scaling.yaml`, results in
-  `results/x2/`.
-- X3 / C5 (consistency models, with and without stragglers):
-  `uv run python scripts/run_c5.py configs/c5_base.yaml`, results in `results/c5/`.
-- X3 instability (eta*m > 2): run the driver with `configs/x3_instability_sequential.yaml` and
-  `configs/x3_instability_eventual.yaml`, results in `results/x3_instability/`.
-- C3 clock counts: `uv run python scripts/clock_counts.py` (prints a table).
-- Plots: `uv run python scripts/plot_experiments.py` for X2/X3, or
-  `uv run python scripts/plot_results.py results/x1` for a single run.
-
-Exactly-once pushes under concurrency are tested in `tests/integration/test_exactly_once.py`.
-
-To start a single server by hand:
+### X2: does it scale?
 
 ```
-uv run python -m parameter_server.grpc.server --address 127.0.0.1:50051 --width 1 --learning-rate 0.01 --node-id 0 --update-rule sgd
+uv run python scripts/run_x2.py configs/x2_scaling.yaml
 ```
+
+The same workload on 1, 2, 4 and 8 servers: 8 workers, 100 iterations each, 2,000 sparse keys per
+iteration out of 100,000, eventual consistency, about 5 ms compute time. Throughput and p50/p99
+latency go to `results/x2/summary.csv`.
+
+### X3 / C5: consistency models
+
+```
+uv run python scripts/run_c5.py configs/c5_base.yaml
+```
+
+4 servers, 8 workers, 100 iterations, dense access to 2,000 keys. It runs:
+
+- sequential, bounded (tau = 1, 2, 4, 8) and eventual, without stragglers
+- the same six with one of the 8 workers 5x slower
+- a large learning rate (eta * m = 1.92) for sequential, bounded 2, bounded 8 and eventual
+
+The table goes to `results/c5/summary.csv`.
+
+### X2 and X3 plots
+
+Run both experiments above first, then:
+
+```
+uv run python scripts/plot_experiments.py
+```
+
+This writes `results/x2/x2.png` and `results/c5/x3.png`.
+
+### X3: instability
+
+```
+uv run python -m parameter_server.harness.driver --config configs/x3_instability_sequential.yaml
+uv run python -m parameter_server.harness.driver --config configs/x3_instability_eventual.yaml
+uv run python scripts/plot_results.py results/x3_instability/sequential
+uv run python scripts/plot_results.py results/x3_instability/eventual
+```
+
+Here eta * m = 2.08, just past the stability limit of 2, so sequential mode should diverge.
+
+### C3: number of vector clocks
+
+```
+uv run python scripts/clock_counts.py
+```
+
+Prints how many clocks one store keeps for aligned dense ranges, dense ranges at random offsets
+and sparse keys (8 workers, 200 iterations, 10,000 keys). No servers are started.
+
+### X4 to X7
+
+Not run, as they need Parts D-F. Exactly-once pushes without failures are tested with fixed
+gradients in `tests/integration/test_exactly_once.py`.
 
 ## Code layout
 
@@ -141,21 +195,60 @@ uv run python -m parameter_server.grpc.server --address 127.0.0.1:50051 --width 
 ## Design notes
 
 - Partitioning (C1): we used range partitioning with a manager-held table rather than consistent
-  hashing. Dense range requests only touch one or two servers, and the `scatter` option spreads hot
-  sparse keys anyway. The downside is that adding/removing servers moves more keys, but that only
-  matters for Part E.
+  hashing. A dense range no larger than one partition touches at most two servers, and the
+  `scatter` option spreads hot sparse keys anyway. The downside is that adding/removing servers
+  moves more keys, but that only matters for Part E.
 - Stale maps (C2): each request carries the client's map version. Servers reject old versions or
   keys they don't own, and the client re-reads the map and retries. A retried push keeps its TaskId
   so it isn't applied twice.
 - Vector clocks (C3): each server starts with one clock for its whole range, and a push only splits
   clocks at its own range boundaries. Aligned dense ranges keep the count small (10 clocks), while
   random single keys end up with roughly one clock per key touched.
-- Consistency (C4): the bound is implemented as a task dependency - the pull of iteration t depends
-  on the worker's push of t - tau - 1 - and a per-worker progress clock tells us when all other
-  workers have got there too. We used a per-worker clock because a worker that never touches some
-  keys never shows up in those ranges' clocks.
+- Consistency (C4): before pulling iteration t, the client waits on a per-worker progress clock
+  until every worker has finished iteration t - tau - 1. The pull also lists the worker's own push
+  of that iteration as a dependency. We did not use the per-range clocks for this, because a worker
+  that never touches some keys never shows up in those ranges' clocks.
 - Exactly-once: each server keeps a table of applied TaskIds. Checking, applying and recording
   happen under one lock, so a duplicate push gets the original Ack back and is only applied once.
+
+## Key assumptions
+
+Environment
+
+- Everything runs on one machine over localhost. There is no encryption or authentication.
+- Servers do not crash and messages are not lost.
+- The set of servers is fixed during a run.
+- Workers are threads in the driver process. The manager and the progress clock live there too,
+  so separate worker processes would need these behind an RPC.
+
+Data
+
+- Keys are uint64. The model's keys are `0` to `num_keys - 1`, split evenly between servers. Any
+  higher key belongs to the last server.
+- Weights are float64, start at zero and are kept in memory only.
+- Value width, learning rate and update rule are the same on every server and set at start-up.
+  Over gRPC the rule is chosen by name (`sgd` or `add`).
+- Gradients containing NaN or infinity are rejected. One request can cover at most 10 million
+  keys.
+
+Guarantees
+
+- A push is atomic on each server, but not across servers. A pull that spans servers is not a
+  single snapshot.
+- Each server remembers the last 100,000 push ids. An older push that is retried could be applied
+  again.
+- Retries are only applied once while range boundaries stay the same.
+- Every worker has a unique id (0 is the observer) and numbers its iterations from 1.
+- For the X1 formula, all workers must compute from the same weights. The harness enforces this
+  in sequential mode with an extra barrier; `tau = 0` in the client alone does not.
+
+Measurements
+
+- The seed fixes the keys, target, compute times and gradients. Throughput, latency and the
+  results of relaxed consistency still depend on timing and will vary between runs.
+- `bytes_out` and `bytes_in` are estimated from message contents, not measured on the network.
+- Staleness is `t - 1` minus the latest iteration of any other worker seen in the pull's clock.
+  `lag` is how far behind the slowest worker was, and is the value the bound limits.
 
 ## Status and limitations
 
