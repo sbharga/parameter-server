@@ -2,15 +2,14 @@
 
 
 from dataclasses import dataclass
-import threading # for the TaskIdGenerator
+import threading
 from parameter_server.exceptions import InvalidArgument, ParameterServerError
 
 MAX_UINT32 = 2**32 - 1
 MAX_UINT64 = 2**64 - 1
 
 
-# Section 5.2 rule - Key = uint64, WorkerId = uint32
-@dataclass(frozen=True, order=True) # frozen makes it immutable, order allows comparison
+@dataclass(frozen=True, order=True)
 class TaskId:
     """Identifier of one push or pull; the key for dependencies and duplicate detection."""
 
@@ -50,13 +49,12 @@ class TaskIdGenerator:
             raise ParameterServerError(f"Worker ID {worker_id} is out of range [0, {MAX_UINT32}]")
         self.worker_id = worker_id
         self.sequence_number = 0  
-        self.lock = threading.Lock()  # Ensure thread-safe increments
+        self.lock = threading.Lock()
 
-    # Generates the next unique TaskId for this worker, ensuring thread safety and
     def next_id(self) -> TaskId:
         """Return the next unused TaskId."""
 
-        with self.lock: # ensures one thread completes the increment and creation of a TaskId before another thread can enter this block, preventing race conditions.
+        with self.lock:
             if self.sequence_number >= MAX_UINT64:
                 raise ParameterServerError(f"Sequence number exceeded maximum value {MAX_UINT64}")
             task_id = TaskId(self.worker_id, self.sequence_number)
@@ -66,5 +64,6 @@ class TaskIdGenerator:
     @property
     def last_issued(self) -> int:
         """Last sequence number handed out, or -1 if none."""
+
         with self.lock:
-            return self.sequence_number - 1 # Return the last issued sequence number. This is the next sequence number minus one, since the sequence number is incremented after issuing a TaskId.
+            return self.sequence_number - 1

@@ -1,8 +1,4 @@
-"""TaskRecord: the future behind one push or pull (Part A, asynchronous tasks).
-
-States: PENDING -> RUNNING -> COMPLETED or FAILED. Every transition is made under a lock,
-so a task failed because of a dependency can never also run.
-"""
+"""TaskRecord: the future behind one push or pull (Part A, asynchronous tasks)."""
 
 from __future__ import annotations
 
@@ -24,19 +20,13 @@ class TaskStatus(str, Enum):
 
     @property
     def is_final(self) -> bool:
-        """Record the outcome and wake all waiters."""
+        """True once the status is COMPLETED or FAILED."""
 
         return self in (TaskStatus.COMPLETED, TaskStatus.FAILED)
 
 
 class TaskRecord:
-    """A unit of asynchronous work plus its completion state.
-
-    ``fn`` is a zero-argument callable (ServerCore builds a closure around
-    ``store.pull`` / ``store.push``).  ``deps`` are the ``TaskId`` s that must
-    complete successfully before ``fn`` may run; the *scheduler* enforces
-    that, this class only records it.
-    """
+    """A unit of asynchronous work plus its completion state."""
 
     def __init__(
         self,
@@ -64,9 +54,6 @@ class TaskRecord:
         self._lock = threading.Lock()
         self._done_event = threading.Event()
 
-    # ------------------------------------------------------------------
-    # Inspection
-    # ------------------------------------------------------------------
     @property
     def status(self) -> TaskStatus:
         with self._lock:
@@ -75,23 +62,18 @@ class TaskRecord:
     @property
     def error(self) -> BaseException | None:
         """The stored failure, or None.  Only meaningful once ``done()``."""
+
         with self._lock:
             return self._error
 
     def done(self) -> bool:
         """Non-blocking: True once the task is COMPLETED or FAILED (5.2 ``Task.done``)."""
+
         return self._done_event.is_set()
 
-    # ------------------------------------------------------------------
-    # Transitions
-    # ------------------------------------------------------------------
     def execute(self) -> None:
-        """Run ``fn`` on the calling (pool) thread and record the outcome.
+        """Run ``fn`` on the calling (pool) thread and record the outcome."""
 
-        Does nothing if the task has already left PENDING -- e.g. it was failed
-        because a dependency failed, or it was already executed.  Never raises:
-        an exception from ``fn`` is stored and re-raised later by ``wait()``.
-        """
         with self._lock:
             if self._status is not TaskStatus.PENDING:
                 return
@@ -106,10 +88,8 @@ class TaskRecord:
             self._finish(TaskStatus.COMPLETED, result=result, error=None)
 
     def fail(self, error: BaseException) -> bool:
-        """Fail a task that has not started.  Returns False if it already left PENDING.
+        """Fail a task that has not started.  Returns False if it already left PENDING."""
 
-        Used by the scheduler for dependency failures and for shutdown.
-        """
         with self._lock:
             if self._status is not TaskStatus.PENDING:
                 return False
@@ -119,6 +99,7 @@ class TaskRecord:
 
     def mark_dependency_failed(self, failed_dep_id: TaskId) -> bool:
         """Fail with DEPENDENCY_FAILED without ever running ``fn`` (5.2)."""
+
         return self.fail(
             DependencyFailed(
                 f"task {self.task_id} was not executed because its dependency "
@@ -141,16 +122,9 @@ class TaskRecord:
         # and finished records can outlive their usefulness inside a handle.
         self._fn = None
 
-    # ------------------------------------------------------------------
-    # Waiting
-    # ------------------------------------------------------------------
     def wait(self, timeout_ms: int | float | None = None) -> Any:
-        """Block until done, then return the result or raise the stored error.
+        """Block until done, then return the result or raise the stored error."""
 
-        ``timeout_ms=None`` waits forever.  On timeout this raises ``Timeout``
-        but leaves the task untouched: it keeps running and ``wait`` may be
-        called again (5.2).
-        """
         timeout_s: float | None
         if timeout_ms is None:
             timeout_s = None

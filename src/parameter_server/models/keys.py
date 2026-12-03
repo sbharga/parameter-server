@@ -1,9 +1,9 @@
 """Key specifications (A1): KeyRange for dense ranges, KeyList for sparse keys. Keys are uint64."""
 
 
-from abc import ABC, abstractmethod # Abstract base class for KeySpec
-from dataclasses import dataclass # For defining KeySpec data classes
-import hashlib # For hashing key specifications
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+import hashlib
 from typing import Iterable
 
 from parameter_server.exceptions import InvalidArgument
@@ -12,6 +12,7 @@ MAX_UINT64 = (1 << 64) - 1
 
 def validate_uint64(k: int, *, allow_upper_bound: bool = False) -> None:
     """Validate that `k` is an integer within uint64 bounds [0, 2^64 - 1]."""
+
     if isinstance(k, bool) or not isinstance(k, int):
         raise InvalidArgument(
             f"Key must be an integer, got {type(k).__name__} ({k!r})"
@@ -45,11 +46,13 @@ class KeySpec(ABC):
     @property
     def is_empty(self) -> bool:
         """Return True if this specification targets zero keys."""
+
         return len(self) == 0
 
     @property
     def size(self) -> int:
         """Return the number of keys as a 64-bit unsigned integer."""
+
         return len(self)
 
 @dataclass(frozen=True)
@@ -58,7 +61,6 @@ class KeyRange(KeySpec):
     start: int
     end: int
 
-    # Validate that start and end are within uint64 bounds and that start <= end.
     def __post_init__(self) -> None:
         """Check both bounds are valid and start <= end."""
 
@@ -70,7 +72,6 @@ class KeyRange(KeySpec):
     def __len__(self) -> int:
         return self.end - self.start
 
-    # Iterate over the range of keys without creating a new list, allowing for efficient streaming of keys.
     def __iter__(self) -> Iterable[int]:
         return iter(range(self.start, self.end))
 
@@ -82,11 +83,13 @@ class KeyRange(KeySpec):
 
     def signature(self) -> str:
         """Signature made of the two bounds."""
+
         return f"R:{self.start}:{self.end}"
 
     @property
     def size(self) -> int:
         """Return the size of the range as a 64-bit unsigned integer."""
+
         return self.end - self.start
 
 
@@ -94,9 +97,8 @@ class KeyRange(KeySpec):
 class KeyList(KeySpec):
     """Explicit list of keys, the sparse form. Order and duplicates are preserved."""
 
-    keys: tuple[int, ...] = () # Store keys as a tuple for immutability and hashability 
+    keys: tuple[int, ...] = ()
 
-    # Validate that all keys are within uint64 bounds and store them as a tuple.
     def __post_init__(self) -> None:
         """Check every key and store them as an immutable tuple."""
 
@@ -119,23 +121,18 @@ class KeyList(KeySpec):
 
         object.__setattr__(self, "keys", key_tuple)     
 
-    # Return the number of keys in the list.       
     def __len__(self) -> int:
         return len(self.keys)
 
-    # Iterate over the keys without creating a new list, allowing for efficient streaming of keys.
     def __iter__(self) -> Iterable[int]:
         return iter(self.keys)
 
-    # Return True if the key is in the list, False otherwise.
     def __contains__(self, key: object) -> bool:
         return key in self.keys
 
-    # Return a list of keys for compatibility with APIs that expect a list.
     def to_keys(self) -> list[int]:
         return list(self.keys)
 
-    # Return a sorted list of unique keys, useful for shard routing in Part C1.
     def unique_sorted(self) -> list[int]:
         """Sorted distinct keys."""
 
@@ -147,7 +144,6 @@ class KeyList(KeySpec):
 
         return cls(tuple(sorted(set(keys))))
 
-    # Compute a 64-bit BLAKE2b digest over the key sequence for Part D key caching.
     def signature(self) -> str:
         """Length plus a 64-bit BLAKE2b digest of the key sequence."""
 

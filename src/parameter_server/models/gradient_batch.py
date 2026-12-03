@@ -1,7 +1,4 @@
-"""GradientBatch: one push, validated and copied at submission time.
-
-Bad input raises in the caller's thread, before anything is scheduled.
-"""
+"""GradientBatch: one push, validated and copied at submission time."""
 
 
 from dataclasses import dataclass

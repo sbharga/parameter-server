@@ -1,10 +1,4 @@
-"""Runs tasks when their dependencies are ready.
-
-Tasks are sent to the thread pool only after all dependencies complete, so
-pool threads never have to wait on other tasks. If a dependency fails, the
-failure is passed to its dependents without running them. The scheduler tracks
-finished tasks by status and protects its state with a lock.
-"""
+"""Runs tasks when their dependencies are ready."""
 
 from __future__ import annotations
 
@@ -35,23 +29,9 @@ class TaskScheduler:
         self._dependents: dict[TaskId, list[TaskId]] = {}    # dep  -> tasks waiting on it
         self._closed = False
 
-    # ------------------------------------------------------------------
-    # Submission
-    # ------------------------------------------------------------------
     def submit(self, record: TaskRecord) -> TaskRecord:
-        """Register ``record`` and run it as soon as its dependencies allow.
+        """Register ``record`` and run it as soon as its dependencies allow."""
 
-        Raises (immediately, nothing registered):
-            InvalidArgument -- duplicate task id, unknown dependency, self-dependency.
-            Unavailable     -- the scheduler has been shut down.
-
-        A dependency that has *already failed* is not an error here: the task
-        is accepted and immediately failed with DEPENDENCY_FAILED, which the
-        caller sees from ``wait()`` -- the same as if the dependency failed later.
-
-        A task id whose earlier attempt FAILED may be submitted again (a
-        corrected retry); an id that is still in flight or COMPLETED may not.
-        """
         if not isinstance(record, TaskRecord):
             raise InvalidArgument(f"expected a TaskRecord, got {type(record).__name__}")
         tid = record.task_id
@@ -104,15 +84,14 @@ class TaskScheduler:
 
         return record
 
-    # ------------------------------------------------------------------
-    # Execution
-    # ------------------------------------------------------------------
     def _dispatch_locked(self, record: TaskRecord) -> None:
         """Hand a ready task to the pool.  Caller holds ``_lock``."""
+
         self._executor.submit(self._run, record)
 
     def _run(self, record: TaskRecord) -> None:
         """Pool-thread body: execute, then let the scheduler react."""
+
         try:
             record.execute()  # never raises for ordinary exceptions
         finally:
@@ -125,12 +104,8 @@ class TaskScheduler:
             self._process_finished_locked(record)
 
     def _process_finished_locked(self, record: TaskRecord) -> None:
-        """Release a finished task and wake or fail its dependents.  Caller holds ``_lock``.
+        """Release a finished task and wake or fail its dependents.  Caller holds ``_lock``."""
 
-        Idempotent, and identity-checked: if ``submit`` already processed this
-        record (and possibly registered a *new* attempt with the same id), the
-        late call from the pool thread does nothing.
-        """
         tid = record.task_id
         if self._tasks.get(tid) is not record:
             return
@@ -153,6 +128,7 @@ class TaskScheduler:
 
     def _cascade_failure_locked(self, failed_id: TaskId, children: list[TaskId]) -> None:
         """Fail every task that (transitively) waits on ``failed_id``.  Caller holds ``_lock``."""
+
         stack: list[tuple[TaskId, list[TaskId]]] = [(failed_id, children)]
         while stack:
             parent, kids = stack.pop()
@@ -164,19 +140,15 @@ class TaskScheduler:
                 self._finished[child] = TaskStatus.FAILED
                 stack.append((child, self._dependents.pop(child, [])))
 
-    # ------------------------------------------------------------------
-    # Inspection
-    # ------------------------------------------------------------------
     def get_task(self, task_id: TaskId) -> TaskRecord | None:
-        """The record if the scheduler is still tracking it, else None.
+        """The record if the scheduler is still tracking it, else None."""
 
-        Finished tasks are released; use ``status_of`` for those.
-        """
         with self._lock:
             return self._tasks.get(task_id)
 
     def status_of(self, task_id: TaskId) -> TaskStatus | None:
         """Current status of any task this scheduler has seen, or None if unknown."""
+
         with self._lock:
             record = self._tasks.get(task_id)
             if record is not None:
@@ -186,20 +158,13 @@ class TaskScheduler:
     @property
     def in_flight(self) -> int:
         """Tasks submitted and not yet finished (useful in tests)."""
+
         with self._lock:
             return len(self._tasks)
 
-    # ------------------------------------------------------------------
-    # Shutdown
-    # ------------------------------------------------------------------
     def shutdown(self, wait: bool = True) -> None:
-        """Stop accepting tasks and fail those still waiting on dependencies.
+        """Stop accepting tasks and fail those still waiting on dependencies."""
 
-        Tasks already handed to the pool are allowed to finish (with
-        ``wait=True`` this call blocks until they have).  Tasks still waiting
-        for dependencies fail with UNAVAILABLE, so no ``wait()`` blocks forever.
-        Safe to call more than once.
-        """
         with self._lock:
             if not self._closed:
                 self._closed = True

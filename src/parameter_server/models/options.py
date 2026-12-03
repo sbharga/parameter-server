@@ -11,6 +11,7 @@ class ConsistencyMode(str, Enum):
     @classmethod
     def parse(cls, value: "ConsistencyMode | str") -> "ConsistencyMode":
         """Accept a ConsistencyMode or a case-insensitive name such as "bounded"."""
+
         if isinstance(value, cls):
             return value
         try:
@@ -22,10 +23,8 @@ class ConsistencyMode(str, Enum):
 
 
 def required_iteration(iteration: int, consistency: "ConsistencyMode | str", tau: int = 0) -> int:
-    """The last iteration every worker must have completed before ``iteration`` may start.
+    """The last iteration every worker must have completed before ``iteration`` may start."""
 
-    Returns 0 (or less) when nothing has to be waited for.
-    """
     mode = ConsistencyMode.parse(consistency)
     if isinstance(tau, bool) or not isinstance(tau, int) or tau < 0:
         raise InvalidArgument(f"tau must be an integer >= 0, got {tau!r}")

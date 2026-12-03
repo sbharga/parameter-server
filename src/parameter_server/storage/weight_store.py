@@ -1,8 +1,4 @@
-"""WeightStore: the weight table of one server (Part A, data model and atomic push).
-
-Sparse dictionary from key to a vector of width floats. Absent keys read as the
-initial value. One lock covers the weights and the vector clocks (C3).
-"""
+"""WeightStore: the weight table of one server (Part A, data model and atomic push)."""
 
 
 import math
@@ -50,29 +46,27 @@ class WeightStore:
         self._learning_rate = learning_rate
         self._default_value = default_value
         self._update_rule = update_rule
-        self._weights: dict[int, list[float]] = {} # e.g.
-        self._clocks = RangeClocks()  # Part C3: per-range vector clocks
+        self._weights: dict[int, list[float]] = {}
+        self._clocks = RangeClocks()
         self._max_keys = max_keys
-        # allows the same thread to acquire the lock multiple times without causing a deadlock
         self._lock = threading.RLock() # used to protect access to the weights, clock, and applied pushes
-
-
-
-    # config
 
     @property
     def width(self) -> int:
         """Return the width of each weight vector."""
+
         return self._width
 
     @property
     def learning_rate(self) -> float:
         """Return the learning rate."""
+
         return self._learning_rate
 
     @property
     def default_value(self) -> float:
         """Return the default value."""
+
         return self._default_value
 
     @learning_rate.setter
@@ -96,33 +90,25 @@ class WeightStore:
         return lr
 
     def set_update_rule(self, rule: UpdateRule) -> None:
-        """Replace the update rule (A1: "a way to register the server-side update rule").
+        """Replace the update rule (A1: "a way to register the server-side update rule")."""
 
-        Takes effect for pushes that *start applying* after this call returns;
-        a push already inside its critical section finishes with the old rule.
-        """
         checked = require_update_rule(rule)
         with self._lock:
             self._update_rule = checked
 
-
-    # ------------------------------------------------------------------
-    # Introspection (tests, harness observer, debugging)
-    # ------------------------------------------------------------------
     @property
     def stored_key_count(self) -> int:
         """Number of keys that have actually been written (not the key-space size)."""
+
         with self._lock: # only one thread can read the weights at a time
             return len(self._weights)
 
     def clock_count(self) -> int:
         """Number of per-range vector clocks kept (C3)."""
+
         with self._lock:
             return len(self._clocks)
 
-    # ------------------------------------------------------------------
-    # Request validation
-    # ------------------------------------------------------------------
     def _check_keys(self, keys: object) -> KeySpec:
         """Require a KeySpec no larger than max_keys per request."""
 
@@ -137,12 +123,8 @@ class WeightStore:
             )
         return keys
 
-# pull ===========================================
     def pull(self, keys: KeySpec) -> Values:
-        """Return a copy of the weights for keys, in the order given, with their clock.
-
-        Absent keys read as the initial value; a pull never creates entries.
-        """
+        """Return a copy of the weights for keys, in the order given, with their clock."""
 
         keys = self._check_keys(keys)
         key_list = keys.to_keys()
@@ -156,15 +138,8 @@ class WeightStore:
             clock_snapshot = self._clocks.get(keys)
         return Values(keys=key_list, data=data, width=self._width, clock=clock_snapshot)
 
-# push ==========================================
-
     def push(self, batch: GradientBatch) -> Ack:
-        """Apply a gradient batch atomically and return an Ack with the clock after the update.
-
-        New rows are computed first and committed together, so if the update rule raises,
-        nothing changes. Gradients of duplicate keys are summed. Duplicate task ids are
-        filtered earlier, by ServerCore.
-        """
+        """Apply a gradient batch atomically and return an Ack with the clock after the update."""
 
         if not isinstance(batch, GradientBatch):
             raise InvalidArgument(
@@ -183,7 +158,6 @@ class WeightStore:
         aggregated_gradients = batch.aggregate_by_key()
 
         with self._lock: # only one thread can apply a push at a time
-            # Duplicate pushes are filtered out by ServerCore before they get here.
 
             # 1. All or nothing: computing new rows without touching self._weights, so if the 
             # update rule raises, nothing is applied

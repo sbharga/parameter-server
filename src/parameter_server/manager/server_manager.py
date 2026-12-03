@@ -14,12 +14,7 @@ from parameter_server.models.ownership import (
 
 
 class ServerManager:
-    """Splits the key space into one contiguous range per live server (C1).
-
-    Server i of S starts at i * num_keys // S; the last range extends to 2^64. Every
-    membership change rebuilds the map with a new version. No weights are moved
-    (Part E not attempted).
-    """
+    """Splits the key space into one contiguous range per live server (C1)."""
 
     def __init__(
             self,
@@ -98,10 +93,7 @@ class ServerManager:
     unregister_server = remove_server
 
     def detect_failures(self) -> list[int]:
-        """Remove servers whose heartbeat has timed out and return their ids.
-
-        Not called by the running system (Part F not attempted).
-        """
+        """Remove servers whose heartbeat has timed out and return their ids."""
 
         with self._lock:
             now = time.monotonic()
@@ -173,6 +165,7 @@ class ServerManager:
 
     def ownership_map(self) -> OwnershipMap:
         """Return the current ownership map."""
+
         with self._lock:
             return self._ownership_map
 
