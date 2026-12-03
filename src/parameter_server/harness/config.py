@@ -20,6 +20,16 @@ class ConsistencyConfig:
     mode: str = "sequential" # "sequential" | "eventual" | "bounded"
     tau: int = 0
 
+    def __post_init__(self) -> None:
+        mode = str(self.mode).lower()
+        if mode not in {"sequential", "eventual", "bounded"}:
+            raise ValueError(f"unsupported consistency mode: {self.mode!r}")
+        if isinstance(self.tau, bool) or not isinstance(self.tau, int) or self.tau < 0:
+            raise ValueError(f"tau must be a non-negative integer, got {self.tau!r}")
+        if mode == "bounded" and self.tau == 0:
+            raise ValueError("bounded consistency needs tau >= 1 (tau = 0 is sequential)")
+        object.__setattr__(self, "mode", mode)
+
 @dataclass(frozen=True)
 class TargetDistConfig:
     dist: str = "normal"
@@ -32,6 +42,7 @@ class ModelConfig:
     value_width: int = 1
     init: str = "zeros"
     learning_rate: float = 0.01
+    update_rule: str = "sgd"  # "sgd" | "add" (server-side update rule, A1)
     target: TargetDistConfig = field(default_factory=TargetDistConfig)
 
 @dataclass(frozen=True)

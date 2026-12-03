@@ -11,6 +11,7 @@ import grpc
 from google.protobuf import empty_pb2
 
 from parameter_server.client import ParameterServerClient
+from parameter_server.client.progress import ProgressClock
 from parameter_server.grpc.client import GrpcServerProxy
 from parameter_server.models.keys import KeyRange
 from parameter_server.client.router import ManagedRouter
@@ -37,16 +38,21 @@ class ClusterHandle:
         num_keys: int,
         width: int,
         lr: float,
+        update_rule: str = "sgd",
     ):
         self.replication = replication
         self.num_keys = num_keys
         self.width = width
         self.lr = lr
+        self.update_rule = update_rule
 
         self.processes: dict[NodeId, subprocess.Popen] = {}
         self.addresses: dict[NodeId, str] = {}
         self.proxies: dict[NodeId, GrpcServerProxy] = {}
-        self.links: dict[tuple[NodeId, NodeId], tuple[float, float, float]] = {}
+        # delay_link settings {server node_id: (delay_ms, jitter_ms)}, read by every GrpcServerProxy.
+        self.links: dict[NodeId, tuple[float, float]] = {}
+        # C4: the global progress vector clock shared by every worker's client.
+        self.progress = ProgressClock()
         self._next_node_id: NodeId = 0
 
         self.manager = ServerManager(num_keys=num_keys, replication=replication)
@@ -74,6 +80,8 @@ class ClusterHandle:
             str(self.lr),
             "--node-id",
             str(node_id),
+            "--update-rule",
+            self.update_rule,
         ]
         proc = subprocess.Popen(cmd)
 
@@ -95,10 +103,11 @@ class ClusterHandle:
         for node_id, proxy in self.proxies.items():
             proxy.update_assignment(node_id, ownership)
 
-    def connect(self, worker_id: int) -> ParameterServerClient:
-        """A client that caches the manager's map and refreshes it when a server says it is stale."""
-        proxies = {n: GrpcServerProxy(a) for n, a in self.addresses.items()}
-        return ParameterServerClient(ManagedRouter(self.manager, proxies, width=self.width), worker_id=worker_id)
+    def connect(self, worker_id: int, read_only: bool = False) -> ParameterServerClient:
+        proxies = {n: GrpcServerProxy(a, node_id=n, links=self.links) for n, a in self.addresses.items()}
+        router = ManagedRouter(self.manager, proxies, width=self.width, links=self.links)
+        progress = None if read_only else self.progress
+        return ParameterServerClient(router, worker_id=worker_id, progress=progress)
 
     def ownership_map(self) -> list[tuple[KeyRange, NodeId, list[NodeId]]]:
         return [(e.key_range, e.primary, list(e.replicas)) for e in self.manager.ownership_map().entries]
@@ -113,6 +122,7 @@ class ClusterHandle:
         """Block until the gRPC port accepts connections or the process crashes."""
         deadline = time.monotonic() + timeout_s
         channel = grpc.insecure_channel(address)
+        ready = grpc.channel_ready_future(channel)  # one future, so one polling thread
         try:
             while time.monotonic() < deadline:
                 if proc.poll() is not None:
@@ -120,7 +130,7 @@ class ClusterHandle:
                         f"gRPC server process exited early with code {proc.returncode}"
                     )
                 try:
-                    grpc.channel_ready_future(channel).result(timeout=0.25)
+                    ready.result(timeout=0.25)
                     return
                 except grpc.FutureTimeoutError:
                     continue
@@ -128,6 +138,7 @@ class ClusterHandle:
                 f"gRPC server at {address} did not become ready within {timeout_s}s"
             )
         finally:
+            ready.cancel()  # stop its polling thread before the channel closes
             channel.close()
 
     @classmethod
@@ -136,7 +147,8 @@ class ClusterHandle:
         num_keys = opts.model.num_keys if opts else 1000
         width = opts.model.value_width if opts else 1
         lr = opts.model.learning_rate if opts else 0.01
-        return cls(servers, replication, num_keys, width, lr)
+        update_rule = opts.model.update_rule if opts else "sgd"
+        return cls(servers, replication, num_keys, width, lr, update_rule)
 
     def kill(self, node: NodeId) -> None:
         """Abruptly terminate a server process (SIGKILL-style)."""
@@ -188,8 +200,17 @@ class ClusterHandle:
         jitter_ms: float = 0.0,
         drop_p: float = 0.0,
     ) -> None:
-        """Section 5.2: Set link delay, jitter, and drop probability between nodes a and b."""
-        self.links[(a, b)] = (delay_ms, jitter_ms, drop_p)
+        """Section 5.2: add latency to every request sent to server ``a`` or ``b``.
+
+        Workers are threads in the driver, not cluster nodes, so the delay is applied by the
+        client-side proxy of each named server.  Dropping messages is a Part F feature and is
+        not implemented.
+        """
+        if drop_p > 0:
+            raise NotImplementedError("drop_link / partition are not implemented (Part F)")
+        for node in (a, b):
+            if node in self.addresses:
+                self.links[node] = (delay_ms, jitter_ms)
 
     def shutdown(self) -> None:
         """Gracefully shut down all running server processes."""

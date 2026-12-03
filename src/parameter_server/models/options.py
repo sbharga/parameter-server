@@ -1,35 +1,36 @@
-# Implements CallOptions and the ConsistencyMode enumeration 
-# (sequential, eventual, bounded) to provide a uniform configuration contract 
-# across all parts of the coursework.
-
-# Again, this is found in section 5.2 of the coursework specification, and is used to configure the behavior of the parameter server client and server interactions.
-
-from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any
 
 from parameter_server.exceptions import InvalidArgument
 
+
 class ConsistencyMode(str, Enum):
-    SEQUENTIAL = "SEQUENTIAL" # tau = 0
-    EVENTUAL = "EVENTUAL" # tau = infinity
-    BOUNDED = "BOUNDED" # 0 < ta < inifnity
+    SEQUENTIAL = "SEQUENTIAL"
+    EVENTUAL = "EVENTUAL"
+    BOUNDED = "BOUNDED"
 
-@dataclass
-class CallOptions:
-    deps: list[Any] = field(default_factory=list)  # Accepts Handle or TaskId objects
-    iteration: int = 0
-    consistency: ConsistencyMode = ConsistencyMode.SEQUENTIAL
-    tau: int = 0
-    compress: str = "NONE"
+    @classmethod
+    def parse(cls, value: "ConsistencyMode | str") -> "ConsistencyMode":
+        """Accept a ConsistencyMode or a case-insensitive name such as "bounded"."""
+        if isinstance(value, cls):
+            return value
+        try:
+            return cls(str(value).upper())
+        except ValueError:
+            raise InvalidArgument(
+                f"invalid consistency mode {value!r}: expected sequential, bounded or eventual"
+            ) from None
 
-# will add data class for different communications for part D
-    def __post_init__(self) -> None:
-        if not isinstance(self.consistency, ConsistencyMode):
-            try:
-                self.consistency = ConsistencyMode(self.consistency)
-            except ValueError:
-                raise InvalidArgument(
-                    f"Invalid consistency mode: {self.consistency!r}"
-                ) from None
 
+def required_iteration(iteration: int, consistency: "ConsistencyMode | str", tau: int = 0) -> int:
+    """The last iteration every worker must have completed before ``iteration`` may start.
+
+    Returns 0 (or less) when nothing has to be waited for.
+    """
+    mode = ConsistencyMode.parse(consistency)
+    if isinstance(tau, bool) or not isinstance(tau, int) or tau < 0:
+        raise InvalidArgument(f"tau must be an integer >= 0, got {tau!r}")
+    if mode is ConsistencyMode.EVENTUAL:
+        return 0
+    if mode is ConsistencyMode.SEQUENTIAL:
+        tau = 0
+    return iteration - tau - 1

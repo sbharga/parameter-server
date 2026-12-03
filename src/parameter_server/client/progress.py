@@ -1,14 +1,4 @@
-"""C4 consistency bound across all workers (stale synchronous parallel, Ho et al. 2013).
-
-A shared vector clock {worker_id: c}: worker k's pushes 1..c are all applied.  Iteration t may
-start only once every worker's entry is >= t - tau - 1 (Section 2.6 "Consistency models"):
-  tau = 0  -> sequential: everyone moves in lock-step
-  0 < tau  -> bounded delay: the fastest worker is at most tau iterations ahead of the slowest
-  tau = oo -> eventual: nobody waits
-
-The emulated workers are threads in the driver process, so the clock is a shared object.  With
-workers in separate processes it would live on the manager behind one RPC.
-"""
+"""The global progress vector clock used by the consistency models (Part C4)."""
 
 import threading
 
@@ -16,16 +6,18 @@ from parameter_server.models.vector_clock import dominates
 
 
 class ProgressClock:
+    """Vector clock of completed iterations, one entry per worker, shared by all clients (C4)."""
     def __init__(self) -> None:
         self._clock: dict[int, int] = {}
         self._cond = threading.Condition()
 
     def join(self, worker_id: int) -> None:
+        """Start tracking a worker, at iteration 0."""
         with self._cond:
             self._clock.setdefault(worker_id, 0)
 
     def leave(self, worker_id: int) -> None:
-        """A finished or killed worker must not hold the others back (F4)."""
+        """A finished or killed worker must not hold the others back."""
         with self._cond:
             self._clock.pop(worker_id, None)
             self._cond.notify_all()

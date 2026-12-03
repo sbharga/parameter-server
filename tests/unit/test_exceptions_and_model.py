@@ -1,4 +1,4 @@
-"""Tests for exceptions, TaskId, key specs, Values/Ack, CallOptions, GradientBatch."""
+"""Tests for exceptions, TaskId, key specs, Values/Ack, ConsistencyMode, GradientBatch."""
 
 from concurrent.futures import ThreadPoolExecutor
 import pickle
@@ -18,7 +18,7 @@ from parameter_server.models.task_id import TaskId
 from parameter_server.models.task_id import TaskIdGenerator
 from parameter_server.models.keys import KeyList, KeyRange, KeySpec
 from parameter_server.models.values import Values, Ack
-from parameter_server.models.options import CallOptions, ConsistencyMode
+from parameter_server.models.options import ConsistencyMode, required_iteration
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.storage.weight_store import WeightStore
 from parameter_server.core.operations import add_update_rule, sgd_update_rule
@@ -220,16 +220,22 @@ class TestValuesAndAck:
         external_clock[1] = 999
         assert ack.clock[1] == 10
 
-class TestCallOptions:
-    def test_valid_consistency_modes(self):
+class TestConsistencyMode:
+    def test_parse_accepts_enum_and_any_case(self):
         for mode in ConsistencyMode:
-            opts = CallOptions(consistency=mode)
-            assert opts.consistency == mode
+            assert ConsistencyMode.parse(mode) is mode
+            assert ConsistencyMode.parse(mode.value.lower()) is mode
 
-    # need to add more tests for this
     def test_invalid_consistency_mode(self):
-        with pytest.raises(InvalidArgument, match="Invalid consistency mode"):
-            CallOptions(consistency="invalid_mode")
+        with pytest.raises(InvalidArgument, match="invalid consistency mode"):
+            ConsistencyMode.parse("invalid_mode")
+
+    def test_required_iteration(self):
+        assert required_iteration(5, "sequential", tau=3) == 4   # tau is ignored: always 0
+        assert required_iteration(5, "bounded", tau=2) == 2
+        assert required_iteration(5, "eventual", tau=2) == 0
+        with pytest.raises(InvalidArgument):
+            required_iteration(5, "bounded", tau=-1)
 
 class TestGradientBatch:
     def test_length_mismatch_raises(self):

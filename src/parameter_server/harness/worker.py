@@ -1,32 +1,9 @@
-# Based of pseudocode from Section 5.4 Worker Emulation
 
-# define a wait_for_bound function wait_for_bound(t - tau - 1)
-# wait_for_bound(j): if j >= 1 wait for the push of iteration j
-# tau = 0 -> previous iteration; tau = inf -> never waits
-
-# put the worker iteration loop in a run function: the loop from section 5.4 is
-"""
-for t in 1..T:
-    K = sample_keys(access, rng_k) # sorted, unique
-    wait_for_bound(t - tau - 1) # consistency: see below t=0,t>0,t=inf
-    hp = client.pull(K, iteration=t)
-    W = hp.wait()
-    sleep(sample(compute_ms) * (slowdown if straggler else 1))
-    G = (W - w_star[K]) + N(0, noise_std) # gradient_type = target_diff
-    hq = client.push(K, G, iteration=t, deps=[hp])
-    record(t, hp, hq)
-"""
-
-# Currently, each worker is a single thread, but in the future, we will spawn each worker in a separate process and communicate over grpc
-
-# workers execute T iterations of pull -> simulated compute sleep -> push, enforcing consistency delay bound tau and retry-on-failure semantics
-
-# This file will also implement the Observer from Section 5.1 - being "a dedicated read-only client that periodically pulls the whole model
-# to measure convergence without disturbing the workers"
-
-
+import queue
+import threading
 import time
-from parameter_server.client import ParameterServerClient, TaskHandle
+from parameter_server.client import ParameterServerClient
+from parameter_server.exceptions import ParameterServerError
 from parameter_server.harness.config import ExperimentConfig
 from parameter_server.harness.metrics import (
     ConvergenceRecord,
@@ -36,7 +13,7 @@ from parameter_server.harness.metrics import (
     estimate_wire_bytes,
 )
 from parameter_server.harness.oracle import l2_distance
-from parameter_server.harness.progress import ProgressClock
+from parameter_server.client.progress import ProgressClock
 from parameter_server.harness.workload import WorkloadGenerator
 from parameter_server.models.keys import KeyRange
 
@@ -67,8 +44,6 @@ class Observer:
 
 
 class WorkerEmulator:
-    """Runs T iterations of pull -> sleep -> push."""
-
     def __init__(
             self,
             worker_id: int,
@@ -77,8 +52,7 @@ class WorkerEmulator:
             workload: WorkloadGenerator,
             metrics: MetricsCollector,
             observer: Observer | None = None,
-            progress: ProgressClock | None = None, # Clock shared by all workers, for C4 consistency bound
-            pulled: ProgressClock | None = None, # Clock shared by all workers, for sequential lock-step
+            pulled: ProgressClock | None = None,  # shared by all workers, for sequential lock-step
     ):
         self.worker_id = worker_id
         self.client = client
@@ -88,95 +62,81 @@ class WorkerEmulator:
         self.observer = observer
         self.rng_k = workload.worker_rng(worker_id)
 
-        self.push_handles: dict[int, TaskHandle] = {}
         self.current_iteration = 0
         self.killed = False
 
-        self.clock: dict[int, int] = {worker_id: 0}    # C4: clock[me] = c  <=> pushes 1..c acked
-        self._acked_out_of_order: set[int] = set()     # acked, but an earlier push is still pending
-
-        # C4 (SSP): shared by all workers.  progress = pushes completed, pulled = iteration pulled
-        # (the latter only for sequential lock-step).  Workers must join before any thread starts.
-        self.progress = progress if progress is not None else ProgressClock()
+        # Sequential lock-step for the X1 oracle: nobody pushes iteration t until every worker
+        # has pulled it.  Workers must join before any thread starts.
         self.pulled = pulled if pulled is not None else ProgressClock()
-        self.progress.join(worker_id)
         self.pulled.join(worker_id)
 
+        # Push latency is the round trip to the acknowledgement, not just the submit call.
+        # A collector thread waits for each push's Ack so the training loop never blocks on it
+        # (which would turn eventual consistency into sequential).  Pushes are collected in
+        # order, so a push that is acked before an earlier one is recorded slightly late.
+        self._acks: queue.Queue = queue.Queue()
+
+    def _collect_acks(self) -> None:
+        while True:
+            item = self._acks.get()
+            if item is None:
+                return
+            t, hq, n_keys, q_out, q_in = item
+            try:
+                ack = hq.wait()
+                status = "DUPLICATE" if ack.duplicate else "OK"
+            except ParameterServerError as exc:
+                status = type(exc).__name__
+            latency_ms = (time.perf_counter_ns() - hq.submitted_ns) / 1e6
+            self.metrics.record_op(
+                OpRecord(time.time_ns(), self.worker_id, t, "push", n_keys, q_out, q_in,
+                         latency_ms, status, hq.retries)
+            )
+
     def leave(self) -> None:
-        """Stop counting this worker in the bound (finished, or killed: F4)."""
-        self.progress.leave(self.worker_id)
+        """Stop counting this worker in the bound (finished, or killed)."""
+        self.client.leave()
         self.pulled.leave(self.worker_id)
-
-    def _advance_clock(self) -> None:
-        """Drop finished pushes and move clock[me] forward over every contiguous acked iteration."""
-        for i, hq in list(self.push_handles.items()):
-            if hq.done():
-                hq.wait()  # raises if the push failed, like a failed dependency would
-                self._acked_out_of_order.add(i)
-                del self.push_handles[i]
-        c = self.clock[self.worker_id]
-        while c + 1 in self._acked_out_of_order:
-            c += 1
-            self._acked_out_of_order.remove(c)
-        self.clock[self.worker_id] = c
-
-    def _wait_for_bound(self, iteration: int, mode: str, tau: int) -> None:
-        """C4 (SSP): iteration t starts only once EVERY worker has completed iterations 1..t-tau-1.
-
-        1. My own pushes up to t-tau-1 are waited on directly (a dependency resolved client-side,
-           as RangeRouter._deps_for does), then my progress is published.  Publishing before
-           waiting is what rules out deadlock.
-        2. The shared vector clock detects when everyone else has caught up.
-        """
-        required = iteration - tau - 1    # run() already sets tau = 0 for sequential
-        must_wait = mode != "eventual" and required >= 1
-        if must_wait:
-            for i in sorted(i for i in self.push_handles if i <= required):
-                self.push_handles.pop(i).wait()  # raises if the push failed
-                self._acked_out_of_order.add(i)
-        self._advance_clock()                    # also picks up later pushes that are already done
-        self.progress.publish(self.worker_id, self.clock[self.worker_id])
-        if must_wait:
-            self.progress.wait_until(self.worker_id, required)
-
 
     def run(self) -> None:
         """Main loop for the worker emulator."""
         T = self.config.workers.iterations
-        mode = self.config.consistency.mode.lower()
-        tau = 0 if mode == "sequential" else self.config.consistency.tau
+        mode = self.config.consistency.mode
+        tau = self.config.consistency.tau
         width = self.config.model.value_width
 
+        collector = threading.Thread(target=self._collect_acks, daemon=True)
+        collector.start()
+        try:
+            self._loop(T, mode, tau, width)
+        finally:
+            self._acks.put(None)
+            collector.join()
+            self.leave()  # even after a crash, so the others are not blocked by the bound
+
+    def _loop(self, T, mode, tau, width) -> None:
         for t in range(1, T + 1):
             if self.killed:
                 break
-
             t_start = time.time_ns()
 
             # 1. K = sample_keys(access, rng_k)
             K = self.workload.sample_keys(self.rng_k)
 
-
-
-            # 2. wait_for_bound(t - tau - 1), across all workers (SSP)
-            self._wait_for_bound(t, mode, tau)
+            # 2 + 3. wait_for_bound(t - tau - 1), then hp = client.pull(K, iteration=t)
+            hp = self.client.pull(K, iteration=t, consistency=mode, tau=tau)
+            slowest = self.client.progress.min_clock()  # slowest worker when the pull was sent
+            W = hp.wait()
+            pull_ms = (time.perf_counter_ns() - hp.submitted_ns) / 1e6
             if self.killed:
                 break
-            # Slowest worker whose updates are guaranteed to be in this pull (for staleness).
-            oldest = self.progress.min_clock()
 
-            # Observer (Section 5.3 observer_every) snapshots w(t-1) here: in sequential mode every
-            # push of t-1 is applied and nobody can push t before this worker pulls t, so the
-            # snapshot is exact.  The driver takes the final snapshot after iteration T.
+            # Observer (observer_every in 5.3) snapshots w(t-1) here.  In sequential mode every
+            # push of t-1 is applied, and nobody can push t until this worker has pulled t (the
+            # lock-step below), so the snapshot is exact.  The driver takes the final snapshot.
             obs_every = self.config.output.observer_every
             if self.observer is not None and obs_every > 0 and t > 1 and (t - 1) % obs_every == 0:
                 self.observer.observe(iteration=t - 1)
-
-            # 3. hp = client.pull(K, iteration=t)
-            t0 = time.perf_counter_ns()
-            hp = self.client.pull(K, iteration=t)
-            W = hp.wait()
-            pull_ms = (time.perf_counter_ns() - t0) / 1e6
 
             # 4. sleep(sample(compute_ms) * (slowdown if straggler else 1))
             delay_s = self.workload.sample_compute_delay_s(self.worker_id, self.rng_k)
@@ -188,41 +148,37 @@ class WorkerEmulator:
 
             # 6. hq = client.push(K, G, iteration=t, deps=[hp])
             # Sequential = lock-step: nobody pushes t until everyone has pulled t, so every worker
-            # computes on the same w(t) -- what the X1 oracle (1 - eta*m)^t assumes (5.5).
+            # computes on the same w(t), which the X1 oracle (1 - eta*m)^t assumes (5.5).
             if mode == "sequential":
                 self.pulled.publish(self.worker_id, t)
                 self.pulled.wait_until(self.worker_id, t)
-            t1 = time.perf_counter_ns()
             hq = self.client.push(hp, G, deps=[hp], iteration=t)
-            self.push_handles[t] = hq
-            push_ms = (time.perf_counter_ns() - t1) / 1e6
+            q_out, q_in = estimate_wire_bytes("push", K, width)
+            self._acks.put((t, hq, len(K), q_out, q_in))  # latency recorded at the Ack
 
             # 7. record(t, hp, hq)
-            self._record(t, t_start, K, width, pull_ms, push_ms, oldest)
+            self._record(t, t_start, K, width, pull_ms, hp.retries, W, slowest)
             self.current_iteration = t
 
-        # Ensure all async pushes finish before worker exits
-        for hq in self.push_handles.values():
-            if not self.killed:
-                hq.wait()
-        self.leave()
+        if not self.killed:
+            self.client.flush()  # make sure every push is applied before leaving
 
-    def _record(self, t: int, t_start: int, K, width: int, pull_ms: float, push_ms: float, oldest: int) -> None:
+    def _record(self, t, t_start, K, width, pull_ms, pull_retries, W, slowest) -> None:
         now = time.time_ns()
-        p_out, p_in = estimate_wire_bytes("pull", K, width, reused_handle=False)
-        q_out, q_in = estimate_wire_bytes("push", K, width, reused_handle=True)
+        p_out, p_in = estimate_wire_bytes("pull", K, width)
 
         self.metrics.record_op(
-            OpRecord(now, self.worker_id, t, "pull", len(K), p_out, p_in, pull_ms, "OK", 0)
-        )
-        self.metrics.record_op(
-            OpRecord(now, self.worker_id, t, "push", len(K), q_out, q_in, push_ms, "OK", 0)
+            OpRecord(now, self.worker_id, t, "pull", len(K), p_out, p_in, pull_ms, "OK", pull_retries)
         )
 
-        # Section 5.7 staleness, measured against the slowest worker: how many iterations behind
-        # is the oldest progress guaranteed to be in this pull.  0 = sequential, <= tau = bounded.
-        # (The newest data seen would include this worker's own last push, so it is ~always 0.)
-        staleness = max(0, (t - 1) - oldest)
+        # Section 5.7 staleness = current iteration minus the iteration of the freshest data seen
+        # in the pull.  The pull's clock (the servers' per-range vector clocks, C3) says, for each
+        # worker, the latest iteration it pushed to these keys.  Our own entry is left out: it is
+        # always our own last push.  "Current" is t - 1, the newest data that could exist.
+        others = [it for w, it in W.clock.items() if w != self.worker_id]
+        staleness = max(0, (t - 1) - max(others, default=0))
+        # How far behind the slowest worker was: what the consistency bound limits (<= tau).
+        lag = max(0, (t - 1) - slowest)
         self.metrics.record_iteration(
-            IterationRecord(self.worker_id, t, t_start, now, staleness)
+            IterationRecord(self.worker_id, t, t_start, now, staleness, lag)
         )

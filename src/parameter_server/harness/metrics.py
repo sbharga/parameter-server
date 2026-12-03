@@ -28,7 +28,8 @@ class IterationRecord:
     iteration: int
     t_start: int
     t_end: int
-    staleness: int
+    staleness: int  # 5.7: current iteration minus iteration of the freshest data in the pull
+    lag: int        # iterations behind the slowest worker when the pull was sent (<= tau)
 
 
 @dataclass(frozen=True)
@@ -61,13 +62,10 @@ RANGE_BYTES = 16   # [start, end) of a dense range
 VALUE_BYTES = 8    # float64
 
 
-def estimate_wire_bytes(op: str, keys: KeySpec, width: int, reused_handle: bool) -> tuple[int, int]:
-    """(bytes_out, bytes_in) for one pull or push. A reused handle means keys are not re-sent."""
+def estimate_wire_bytes(op: str, keys: KeySpec, width: int) -> tuple[int, int]:
+    """(bytes_out, bytes_in) for one pull or push.  Keys are sent with every request."""
     n = len(keys)
-    if reused_handle:
-        key_bytes = 0
-    else:
-        key_bytes = RANGE_BYTES if isinstance(keys, KeyRange) else KEY_BYTES * n
+    key_bytes = RANGE_BYTES if isinstance(keys, KeyRange) else KEY_BYTES * n
     values = VALUE_BYTES * n * width
     if op == "pull":
         return HEADER_BYTES + key_bytes, HEADER_BYTES + values
@@ -140,9 +138,10 @@ class MetricsCollector:
     def summary(self, run_duration_s: float) -> dict:
         def lat(op: str) -> dict:
             v = [r.latency_ms for r in self.ops if r.op == op]
-            return {"p99": _pct(v, 99)}
+            return {"p50": _pct(v, 50), "p99": _pct(v, 99)}
 
         stale = [r.staleness for r in self.iterations]
+        lag = [r.lag for r in self.iterations]
         last = max(self.convergence, key=lambda r: r.ts_ns, default=None)
 
         # Throughput while every worker is still running: once the first worker finishes only
@@ -165,6 +164,8 @@ class MetricsCollector:
             "pull_latency_ms": lat("pull"),
             "push_latency_ms": lat("push"),
             "mean_staleness": sum(stale) / len(stale) if stale else 0.0,
+            "max_lag": max(lag, default=0),
+            "mean_lag": sum(lag) / len(lag) if lag else 0.0,
             "final_dist_to_target": last.dist_to_target if last else None,
             "t_rec_s": self.t_rec_s(),
         }

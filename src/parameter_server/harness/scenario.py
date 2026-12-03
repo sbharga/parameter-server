@@ -1,11 +1,3 @@
-# Functions from Section 5.6 of the coursework specification
-# kill_server, kill_worker, add_server, add_worker, remove_server, delay_link, drop_link, partition
-
-# This reads the scenario list from the YAML config and fires faults or elasticity actions to either a wall-clock timestamp
-# (at: { time_s: 20 }) or when the slowest active worker reaches a target iteration (at: { iteration: 1000 }).
-# This is recording every event in events.csv
-
-# ScenarioEngine is a thread that runs in the background and executes the scenario events at the right time, while the main thread runs the workers and servers.
 
 import threading
 import time
@@ -74,7 +66,7 @@ class ScenarioEngine:
             elif action == "kill_worker":
                 worker = self.workers[int(ev.target)]  # type: ignore[arg-type]
                 worker.killed = True
-                worker.leave()  # F4: a dead worker must not block the consistency bound forever
+                worker.leave()  # a dead worker must not block the consistency bound forever
             elif action == "add_server":
                 for _ in range(max(1, ev.count)):
                     self.cluster.add_server()
@@ -82,7 +74,7 @@ class ScenarioEngine:
                 for _ in range(max(1, ev.count)):
                     new_id = max(self.workers.keys(), default=0) + 1
                     existing = next(iter(self.workers.values()))
-                    # Part E3 (not handled yet): the newcomer starts at iteration 1, so under a
+                    # Part E is not attempted: the newcomer starts at iteration 1, so under a
                     # finite tau it holds the others back until it catches up.
                     w = WorkerEmulator(
                         worker_id=new_id,
@@ -90,7 +82,6 @@ class ScenarioEngine:
                         config=existing.config,
                         workload=existing.workload,
                         metrics=self.metrics,
-                        progress=existing.progress,
                         pulled=existing.pulled,
                     )
                     self.workers[new_id] = w
