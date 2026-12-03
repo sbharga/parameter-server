@@ -1,0 +1,24 @@
+experiment: x3_instability_sequential
+seed: 42
+cluster: { servers: 4, replication: 0 }
+consistency: { mode: sequential, tau: 0 }
+model:
+  num_keys: 2000
+  value_width: 1
+  init: zeros
+  learning_rate: 0.26                              # eta*m = 2.08 > 2: sequential diverges as 1.08^t (Section 5.5)
+  target: { dist: normal, mean: 0.0, std: 1.0 }
+workers:
+  count: 8
+  iterations: 100
+  compute_ms: { dist: lognormal, median: 50, sigma: 0.4 }
+  stragglers: { fraction: 0.0, slowdown: 1.0 }
+access:
+  mode: dense                                      # every worker pushes the whole model, so m = 8
+  range_size: 2000
+  keys_per_iter: 100                               # sparse mode only
+  zipf_s: 1.1
+  scatter: true
+gradient: { type: target_diff, noise_std: 0.0 }
+scenario: []
+output: { dir: results/x3_instability/sequential, observer_every: 5 }
