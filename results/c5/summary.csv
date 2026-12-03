@@ -1,0 +1,17 @@
+run,mode,tau,stragglers,lr,throughput_all_active_iters_per_s,mean_staleness,max_staleness,max_lag,final_dist_to_target
+sequential_no_stragglers,sequential,0,no_stragglers,0.01,39.08886912066686,0.0,0,0,0.010509521178236588
+bounded1_no_stragglers,bounded,1,no_stragglers,0.01,58.67213143244912,0.0075,1,1,0.009840694298271419
+bounded2_no_stragglers,bounded,2,no_stragglers,0.01,59.28709623254819,0.0325,1,2,0.00966102707177282
+bounded4_no_stragglers,bounded,4,no_stragglers,0.01,48.928836704831554,0.11,2,4,0.009729318916514823
+bounded8_no_stragglers,bounded,8,no_stragglers,0.01,53.24528573797472,0.16125,3,5,0.009790796050266618
+eventual_no_stragglers,eventual,0,no_stragglers,0.01,52.54062151575523,0.14625,3,6,0.00984828143647183
+sequential_stragglers,sequential,0,stragglers,0.01,23.429090349790204,0.0,0,0,0.010509521178236588
+bounded1_stragglers,bounded,1,stragglers,0.01,26.62347022069556,0.00125,1,1,0.010483060561522744
+bounded2_stragglers,bounded,2,stragglers,0.01,23.408264638510698,0.0025,1,2,0.010455142200421805
+bounded4_stragglers,bounded,4,stragglers,0.01,17.596202060725346,0.0025,1,4,0.010450226052401534
+bounded8_stragglers,bounded,8,stragglers,0.01,20.03587268587808,0.01625,1,8,0.010415172448075187
+eventual_stragglers,eventual,0,stragglers,0.01,30.06305804209865,0.05375,1,50,0.009978930465353196
+sequential_large_lr,sequential,0,large_lr,0.24,38.34943935634378,0.0,0,0,0.010509521178233342
+bounded2_large_lr,bounded,2,large_lr,0.24,46.98821399386692,0.035,1,2,1.3506659369028424e-14
+bounded8_large_lr,bounded,8,large_lr,0.24,46.24324631743099,0.135,3,8,9.886236148781434e-15
+eventual_large_lr,eventual,0,large_lr,0.24,53.52875988633055,0.08125,2,8,1.1652492633919693e-14

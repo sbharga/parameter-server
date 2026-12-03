@@ -1,0 +1,22 @@
+{
+  "duration_s": 17.39017579999927,
+  "iterations": 800,
+  "throughput_iters_per_s": 46.00298520271621,
+  "throughput_all_active_iters_per_s": 46.24324631743099,
+  "max_staleness": 3,
+  "bytes_out": 12851200,
+  "bytes_in": 12825600,
+  "pull_latency_ms": {
+    "p50": 41.5478,
+    "p99": 99.5092
+  },
+  "push_latency_ms": {
+    "p50": 56.3166,
+    "p99": 175.7645
+  },
+  "mean_staleness": 0.135,
+  "max_lag": 8,
+  "mean_lag": 2.06125,
+  "final_dist_to_target": 9.886236148781434e-15,
+  "t_rec_s": null
+}

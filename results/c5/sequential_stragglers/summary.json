@@ -1,18 +1,22 @@
 {
-  "duration_s": 115.51768589997664,
-  "iterations": 1600,
-  "throughput_iters_per_s": 13.850692969952608,
-  "throughput_all_active_iters_per_s": 13.792407417900264,
+  "duration_s": 33.866351399999985,
+  "iterations": 800,
+  "throughput_iters_per_s": 23.622267145081366,
+  "throughput_all_active_iters_per_s": 23.429090349790204,
   "max_staleness": 0,
-  "bytes_out": 12876800,
-  "bytes_in": 12851200,
+  "bytes_out": 12851200,
+  "bytes_in": 12825600,
   "pull_latency_ms": {
-    "p99": 21.1712
+    "p50": 20.5376,
+    "p99": 44.7464
   },
   "push_latency_ms": {
-    "p99": 22.0039
+    "p50": 40.684,
+    "p99": 68.0528
   },
   "mean_staleness": 0.0,
-  "final_dist_to_target": 7.747505419920402,
+  "max_lag": 0,
+  "mean_lag": 0.0,
+  "final_dist_to_target": 0.010509521178236588,
   "t_rec_s": null
 }
