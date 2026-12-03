@@ -1,3 +1,9 @@
+"""Fault and membership scenarios (spec 5.6).
+
+Events from the config fire at a wall-clock time or when the slowest live worker reaches
+an iteration, and are logged to events.csv. Dropping links and partitions need Part F
+and are recorded as errors.
+"""
 
 import threading
 import time
@@ -9,7 +15,7 @@ from parameter_server.harness.worker import WorkerEmulator
 
 
 class ScenarioEngine:
-    """Fires timed or iteration-triggered events against the cluster (Section 5.6)."""
+    """Background thread that fires the configured events against the cluster."""
 
     def __init__(
         self,

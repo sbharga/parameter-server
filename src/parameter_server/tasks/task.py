@@ -1,18 +1,7 @@
-# Represents an asynchronous task execution unit with lifecycle tracking, 
-# supporting non-blocking status checks, timeouts where tasks keep running in 
-# the background, and cascading failure propagation for unfulfilled dependencies.
+"""TaskRecord: the future behind one push or pull (Part A, asynchronous tasks).
 
-"""``TaskRecord``: one asynchronous push or pull, from submission to completion.
-
-State machine
------------
-
-Every transition happens under ``self._lock``, so ``execute()`` and ``fail()``
-can race safely: whichever moves the task out of PENDING first wins.  This is
-what guarantees a task whose dependency failed never runs its function.
-
-The result/error are written *before* the done-event is set, so any thread
-that returns from ``_done_event.wait()`` sees them.
+States: PENDING -> RUNNING -> COMPLETED or FAILED. Every transition is made under a lock,
+so a task failed because of a dependency can never also run.
 """
 
 from __future__ import annotations
@@ -26,6 +15,8 @@ from parameter_server.models.task_id import TaskId
 
 
 class TaskStatus(str, Enum):
+    """Life-cycle state of a task."""
+
     PENDING = "PENDING"      # submitted; waiting for deps or for a pool thread
     RUNNING = "RUNNING"      # fn is executing on a pool thread
     COMPLETED = "COMPLETED"  # fn returned; result available
@@ -33,6 +24,8 @@ class TaskStatus(str, Enum):
 
     @property
     def is_final(self) -> bool:
+        """Record the outcome and wake all waiters."""
+
         return self in (TaskStatus.COMPLETED, TaskStatus.FAILED)
 
 

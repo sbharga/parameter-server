@@ -1,6 +1,5 @@
-"""Key specifications for dense ranges and sparse key lists (Part A1 & Section 5.2).
-Also contains Part D key caching - not fully implemented yet, but the signature() methods are in place for future use.
-"""
+"""Key specifications (A1): KeyRange for dense ranges, KeyList for sparse keys. Keys are uint64."""
+
 
 from abc import ABC, abstractmethod # Abstract base class for KeySpec
 from dataclasses import dataclass # For defining KeySpec data classes
@@ -24,8 +23,8 @@ def validate_uint64(k: int, *, allow_upper_bound: bool = False) -> None:
         )
     
 class KeySpec(ABC):
-    """Abstract base class for key specifications."""
-    
+    """Common interface of KeyRange and KeyList."""
+
     @abstractmethod
     def __len__(self) -> int:
         """Return the number of key entries in this specification."""
@@ -40,7 +39,8 @@ class KeySpec(ABC):
 
     @abstractmethod
     def signature(self) -> str:
-        """Return a compact, deterministic signature for Part D key caching."""
+        """Compact, deterministic description of the keys. Used to detect a TaskId reused for different keys.
+        """
 
     @property
     def is_empty(self) -> bool:
@@ -60,6 +60,8 @@ class KeyRange(KeySpec):
 
     # Validate that start and end are within uint64 bounds and that start <= end.
     def __post_init__(self) -> None:
+        """Check both bounds are valid and start <= end."""
+
         validate_uint64(self.start)
         validate_uint64(self.end, allow_upper_bound=True)
         if self.start > self.end:
@@ -79,7 +81,7 @@ class KeyRange(KeySpec):
         return list(range(self.start, self.end))
 
     def signature(self) -> str:
-        """For Part D caching, return a compact signature string for this range."""
+        """Signature made of the two bounds."""
         return f"R:{self.start}:{self.end}"
 
     @property
@@ -90,11 +92,14 @@ class KeyRange(KeySpec):
 
 @dataclass(frozen=True)
 class KeyList(KeySpec):
-    """Explicit list of keys -- the *sparse* form."""
+    """Explicit list of keys, the sparse form. Order and duplicates are preserved."""
+
     keys: tuple[int, ...] = () # Store keys as a tuple for immutability and hashability 
 
     # Validate that all keys are within uint64 bounds and store them as a tuple.
     def __post_init__(self) -> None:
+        """Check every key and store them as an immutable tuple."""
+
         keys = self.keys
 
         if isinstance(keys, (str, bytes)):
@@ -132,16 +137,20 @@ class KeyList(KeySpec):
 
     # Return a sorted list of unique keys, useful for shard routing in Part C1.
     def unique_sorted(self) -> list[int]:
-        """Return sorted unique keys (useful for shard routing in Part C1)."""
+        """Sorted distinct keys."""
+
         return sorted(set(self.keys))
 
     @classmethod
-    def deduplicated(cls, keys: Iterable[int]) -> "KeyList": # Return a new KeyList with unique keys, sorted for deterministic ordering.
+    def deduplicated(cls, keys: Iterable[int]) -> "KeyList":
+        """Build a KeyList of the sorted distinct keys."""
+
         return cls(tuple(sorted(set(keys))))
 
     # Compute a 64-bit BLAKE2b digest over the key sequence for Part D key caching.
     def signature(self) -> str:
-        """Compute a 64-bit BLAKE2b digest over the key sequence for Part D key caching."""
+        """Length plus a 64-bit BLAKE2b digest of the key sequence."""
+
         hasher = hashlib.blake2b(digest_size=8)
         for k in self.keys:
             hasher.update(k.to_bytes(8, byteorder="little", signed=False))

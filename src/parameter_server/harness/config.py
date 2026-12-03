@@ -1,6 +1,4 @@
-# Section 5.3 Experiment Configuration - takes in a YAML file and parses it into a dataclass for easy access to the parameters.
-# This is used by the harness to configure the experiment.
-
+"""Experiment configuration (spec 5.3): YAML or JSON parsed into dataclasses."""
 
 from __future__ import annotations
 
@@ -12,15 +10,18 @@ from typing import Any
 
 @dataclass(frozen=True)
 class ClusterConfig:
+    """Number of servers and replication factor (replication is unused)."""
     servers: int = 1
     replication: int = 0
 
 @dataclass(frozen=True)
 class ConsistencyConfig:
+    """Consistency mode and delay bound tau (C4)."""
     mode: str = "sequential" # "sequential" | "eventual" | "bounded"
     tau: int = 0
 
     def __post_init__(self) -> None:
+        """Check the mode and tau are consistent."""
         mode = str(self.mode).lower()
         if mode not in {"sequential", "eventual", "bounded"}:
             raise ValueError(f"unsupported consistency mode: {self.mode!r}")

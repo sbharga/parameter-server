@@ -1,3 +1,5 @@
+"""Measurement records and output files (spec 5.7); the source of the X1-X3 numbers."""
+
 
 import csv
 from bisect import bisect_right
@@ -24,6 +26,8 @@ class OpRecord:
 
 @dataclass(frozen=True)
 class IterationRecord:
+    """One worker iteration (iterations.csv)."""
+
     worker: int
     iteration: int
     t_start: int
@@ -34,6 +38,8 @@ class IterationRecord:
 
 @dataclass(frozen=True)
 class ConvergenceRecord:
+    """Distance to the target at one iteration (convergence.csv)."""
+
     ts_ns: int
     iteration: int
     dist_to_target: float
@@ -41,6 +47,8 @@ class ConvergenceRecord:
 
 @dataclass(frozen=True)
 class EventRecord:
+    """An event in the experiment (events.csv)."""
+
     ts_ns: int
     action: str
     args: str
@@ -48,6 +56,8 @@ class EventRecord:
 
 # Calculate the p-th percentile of a list of values.
 def _pct(vals: list[float], p: float) -> float:
+    """p-th percentile (nearest rank); 0 for an empty list."""
+
     if not vals:
         return 0.0
     s = sorted(vals)
@@ -73,6 +83,8 @@ def estimate_wire_bytes(op: str, keys: KeySpec, width: int) -> tuple[int, int]:
 
 
 def _write_csv(path: Path, rows: list, cls) -> None:
+    """Write dataclass records as CSV, with a header row."""
+
     names = [f.name for f in fields(cls)]
     with path.open("w", newline="") as f:
         w = csv.writer(f)
@@ -82,7 +94,11 @@ def _write_csv(path: Path, rows: list, cls) -> None:
 
 
 class MetricsCollector:
-    """Section 5.7: Collects records and writes CSVs + summary.json."""
+    """Aggregate the records.
+
+    throughput_all_active counts only the period before the first worker finishes, so a
+    straggler's tail does not hide the effect of the consistency model (X3).
+    """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()

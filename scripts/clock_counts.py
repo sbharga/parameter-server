@@ -1,14 +1,12 @@
-"""C3 evidence: how many per-range vector clocks a server keeps under different workloads.
+"""C3 evidence: how many vector clocks one server keeps under different workloads.
 
-Feeds the harness's own key streams (WorkloadGenerator) straight into one WeightStore, which
-plays one server that owns the whole key space, and prints the clock count as training goes on.
+Feeds the harness's key streams into a WeightStore that owns the whole key space.
 
     uv run python scripts/clock_counts.py
 
-Expected: aligned dense ranges keep a small, fixed number of clocks (one per block).  Random
-single keys (sparse) split a clock at every key they touch, so the count grows towards one clock
-per touched key.  Dense ranges at random offsets add up to 2 boundaries per push, so they grow
-too, just more slowly.  Clocks are never merged back together.
+Aligned dense ranges keep a small, fixed number of clocks. Dense ranges at random offsets
+and sparse keys keep splitting ranges, so the count keeps growing. It is limited by the
+number of distinct boundaries, since clocks are never merged.
 """
 
 import dataclasses
@@ -33,6 +31,8 @@ WORKLOADS = {
 
 
 def keys_for(name, workload, rng):
+    """Sample keys, snapping to block boundaries for the aligned workload."""
+
     keys = workload.sample_keys(rng)
     if name.startswith("dense, aligned"):
         # Snap the range to a multiple of its size, so pushes always cover the same blocks.
@@ -43,6 +43,8 @@ def keys_for(name, workload, rng):
 
 
 def run(name, access):
+    """Return the clock count at each checkpoint and the number of distinct keys touched."""
+
     config = ExperimentConfig(
         model=ModelConfig(num_keys=NUM_KEYS),
         workers=WorkersConfig(count=WORKERS, iterations=ITERATIONS),

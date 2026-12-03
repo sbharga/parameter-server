@@ -1,41 +1,11 @@
-"""``ServerCore``: the single-node parameter server engine (Part A).
+"""Core for a single parameter-server node.
 
-It joins the ``WeightStore`` (what the weights are) to the ``TaskScheduler``
-(when an operation may run), and owns push idempotence.
+ServerCore schedules pulls and pushes, and applies them to the node's WeightStore.
+Pushes are tracked by TaskId so retrying one won't apply its update twice.
 
-Coursework references
----------------------
-A1   push / pull are asynchronous: both return a ``TaskRecord`` at once.
-A3   dependencies are passed straight to the scheduler.
-5.2  push is "Idempotent per TaskId".
-5.2  push error INVALID_ARGUMENT (length mismatch) -- raised at submit time.
-Fig 8 / F3  a retried push carries the same task id and must not apply twice.
-
-Where errors surface
---------------------
-* Malformed requests (bad keys, wrong length, non-finite values, too many keys,
-  unknown dependency, reused id) raise ``InvalidArgument`` *from the submit
-  call itself*, on the caller's thread.  Nothing is scheduled.
-* Failures while running (update rule raised, dependency failed, shutdown)
-  are stored in the record and raised by ``wait()``.
-
-Idempotence
------------
-The duplicate check, the store update and recording the ack all happen under
-one lock (``_idempotence_lock``), so two copies of the same push can never
-both apply.  Submissions of the same push id are also serialised, so a retry
-that arrives while the original is still waiting on its dependencies gets the
-*original* record back rather than a second task.
-
-* original still pending/running  -> the original record is returned
-* original already applied        -> a completed record whose result is the
-                                     original ``Ack`` with ``duplicate=True``
-* original failed (not applied)   -> the retry is scheduled as a fresh attempt
-* same id, different keys         -> ``InvalidArgument``
-
-The table of applied pushes is bounded (``dedup_capacity``, oldest evicted
-first).  A retry older than that window would be applied again; at 100,000
-entries that is far beyond any retry the harness produces.
+Bad requests fail when submitted. Errors that occur while a task runs are raised
+when the caller waits for it. Applied push IDs are kept up to the configured
+capacity; a retry after an ID has been evicted may apply again.
 """
 
 from __future__ import annotations
@@ -57,11 +27,15 @@ from parameter_server.tasks.task import TaskRecord, TaskStatus
 
 @dataclasses.dataclass(frozen=True)
 class _AppliedPush:
+    """What is remembered about an applied push: its Ack and a signature of its keys."""
+
     ack: Ack
     signature: str  # keys.signature() of the applied push, to catch id reuse
 
 
 class ServerCore:
+    """Single-node parameter server with asynchronous, dependency-ordered push and pull."""
+
     DEFAULT_DEDUP_CAPACITY = 100_000
 
     def __init__(
@@ -115,6 +89,8 @@ class ServerCore:
             keys: KeySpec,
             dep_ids: Iterable[TaskId] = (),
     ) -> TaskRecord:
+        """Validate the keys and schedule a pull. wait() on the result returns Values."""
+
         keys = self._check_keys(keys)
         store = self.store
 
@@ -135,7 +111,11 @@ class ServerCore:
         dep_ids: Iterable[TaskId] = (),
         iteration: int = 0,
     ) -> TaskRecord:
-        """Schedule a gradient push; ``wait()`` on the result returns ``Ack``."""
+        """Validate the gradient and schedule a push, or answer a retry of one already seen.
+
+        wait() on the result returns an Ack.
+        """
+
         keys = self._check_keys(keys)
         # Builds and validates the payload now: length mismatch, non-finite
         # values and bad iteration all raise InvalidArgument here.
@@ -187,6 +167,8 @@ class ServerCore:
         signature: str,
         deps: tuple[TaskId, ...],
     ) -> TaskRecord:
+        """Build the task that applies a push and records it, in one critical section."""
+
         store = self.store
         record: TaskRecord  # bound below; the closure only runs after that
 
@@ -213,6 +195,8 @@ class ServerCore:
 
     @staticmethod
     def _check_same_push(task_id: TaskId, original_sig: str, new_sig: str) -> None:
+        """Reject a TaskId reused for different keys."""
+
         if original_sig != new_sig:
             raise InvalidArgument(
                 f"task id {task_id} was already used for a push to different keys; "
@@ -230,6 +214,10 @@ class ServerCore:
     # Helpers, inspection, lifecycle
     # ------------------------------------------------------------------
     def _check_keys(self, keys: object) -> KeySpec:
+        """Run the store's key checks at submission, so a bad request fails at the call, not at wait()."""
+
+        # Same check the store applies when the task runs (type, max size),
+        # done here too so a bad request fails at the call, not at wait().
         # Same check the store applies when the task runs (type, max size),
         # done here too so a bad request fails at the call, not at wait().
         return self.store._check_keys(keys)

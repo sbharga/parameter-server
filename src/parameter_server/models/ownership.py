@@ -1,3 +1,6 @@
+"""Ownership map: which server holds which key range (C1, C2)."""
+
+
 from dataclasses import dataclass
 from parameter_server.exceptions import InvalidArgument
 from parameter_server.models.keys import (
@@ -12,11 +15,15 @@ KEY_SPACE_END = MAX_UINT64 + 1
 
 @dataclass(frozen=True)
 class OwnershipEntry:
+    """One range with its primary server. replicas is filled but unused (Part F not attempted)."""
+
     key_range: KeyRange
     primary: int
     replicas: tuple[int, ...] = ()
 
     def __post_init__(self):
+        """Check node ids are valid and distinct."""
+
         if self.primary < 0:
             raise InvalidArgument("Primary node ID must be non-negative")
 
@@ -32,6 +39,8 @@ class OwnershipEntry:
 
 @dataclass(frozen=True)
 class OwnershipMap:
+    """Versioned list of ranges covering the whole key space."""
+
     version: int
     entries: tuple[OwnershipEntry, ...]
 
@@ -63,6 +72,8 @@ class OwnershipMap:
             raise InvalidArgument("Last ownership range must end at 2^64")
 
     def entry_for_key(self, key: int) -> OwnershipEntry:
+        """Entry whose range contains key."""
+
         if isinstance(key, bool) or not isinstance(key, int):
             raise InvalidArgument("Key must be an integer")
 
@@ -76,6 +87,8 @@ class OwnershipMap:
         raise InvalidArgument(f"No ownership entry contains key {key}")
 
     def entries_for(self, keys: KeySpec) -> list[OwnershipEntry]:
+        """Entries touched by keys; servers use it to check ownership."""
+
         if isinstance(keys, KeyRange):
             if keys.is_empty:
                 return []
@@ -99,4 +112,6 @@ class OwnershipMap:
         raise InvalidArgument("Unsupported key specification")
 
     def owner_for_key(self, key: int) -> int:
+        """Primary server of key."""
+
         return self.entry_for_key(key).primary

@@ -1,4 +1,4 @@
-# Section 5.2 Cluster Configuration - defines the configuration for the cluster of parameter servers.
+"""Starts and controls a local cluster of server processes (Part B, spec 5.2)."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ def _find_free_port(host: str = "127.0.0.1") -> int:
 
 
 class ClusterHandle:
-    """Manages gRPC server processes, ownership map, and fault injection."""
+    """Server processes, the manager, the shared progress clock and injected link delays."""
 
     def __init__(
         self,
@@ -40,6 +40,8 @@ class ClusterHandle:
         lr: float,
         update_rule: str = "sgd",
     ):
+        """Start the servers, register them with the manager and publish the map."""
+
         self.replication = replication
         self.num_keys = num_keys
         self.width = width
@@ -104,12 +106,15 @@ class ClusterHandle:
             proxy.update_assignment(node_id, ownership)
 
     def connect(self, worker_id: int, read_only: bool = False) -> ParameterServerClient:
+        """Return a client connected to the cluster, with a router that uses the current map."""
         proxies = {n: GrpcServerProxy(a, node_id=n, links=self.links) for n, a in self.addresses.items()}
         router = ManagedRouter(self.manager, proxies, width=self.width, links=self.links)
         progress = None if read_only else self.progress
         return ParameterServerClient(router, worker_id=worker_id, progress=progress)
 
     def ownership_map(self) -> list[tuple[KeyRange, NodeId, list[NodeId]]]:
+        """Current map as (range, primary, replicas) tuples."""
+
         return [(e.key_range, e.primary, list(e.replicas)) for e in self.manager.ownership_map().entries]
 
 
@@ -200,12 +205,8 @@ class ClusterHandle:
         jitter_ms: float = 0.0,
         drop_p: float = 0.0,
     ) -> None:
-        """Section 5.2: add latency to every request sent to server ``a`` or ``b``.
+        """Add a link between two nodes with the specified delay and jitter."""
 
-        Workers are threads in the driver, not cluster nodes, so the delay is applied by the
-        client-side proxy of each named server.  Dropping messages is a Part F feature and is
-        not implemented.
-        """
         if drop_p > 0:
             raise NotImplementedError("drop_link / partition are not implemented (Part F)")
         for node in (a, b):

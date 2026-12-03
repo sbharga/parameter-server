@@ -1,3 +1,6 @@
+"""gRPC client side: a proxy with the same submit interface as ServerCore."""
+
+
 import random
 import threading
 import time
@@ -26,6 +29,8 @@ GRPC_OPTIONS = [("grpc.max_send_message_length", -1), ("grpc.max_receive_message
 
 
 def map_rpc_error(error: grpc.RpcError) -> ParameterServerError:
+    """Translate a gRPC status into the matching ParameterServerError."""
+
     status = error.code()
     details = error.details() or str(error)
 
@@ -49,6 +54,8 @@ def map_rpc_error(error: grpc.RpcError) -> ParameterServerError:
     return ParameterServerError(details)
 
 class GrpcTaskHandle:
+    """Client-side view of a task running on a remote server."""
+
     def __init__(self, stub, task_id, keys):
         self._stub = stub
         self.task_id = task_id
@@ -61,6 +68,11 @@ class GrpcTaskHandle:
         self._wait_lock = threading.Lock()
 
     def wait(self, timeout_ms: int | None = None):
+        """Return the result, sharing one Wait RPC between concurrent waiters.
+
+        The server forgets a task once its result is collected, so the result is cached here.
+        """
+
         if self._done:
             return self._result
         deadline = None if timeout_ms is None else time.monotonic() + timeout_ms / 1000
@@ -74,6 +86,8 @@ class GrpcTaskHandle:
             self._wait_lock.release()
 
     def _wait_locked(self, timeout_ms: int | None):
+        """Send the Wait RPC and cache the result. Caller holds the lock."""
+
         if self._done:
             return self._result
 
@@ -101,6 +115,8 @@ class GrpcTaskHandle:
 
 
     def done(self) -> bool:
+        """Ask the server whether the task has finished."""
+
         if self._done:
             return True
 
@@ -135,6 +151,8 @@ class GrpcServerProxy:
             time.sleep(ms / 1000)
 
     def submit_pull(self, task_id, keys, dep_ids):
+        """Send a pull with the cached map version; return a handle."""
+
         self._delay()
         # convert python models to protobuf messages
         request = parameter_server_pb2.PullRequest(
@@ -153,6 +171,8 @@ class GrpcServerProxy:
         return GrpcTaskHandle(self.stub, task_id, keys)
 
     def submit_push(self, task_id, keys, values, dep_ids, iteration):
+        """Send a push with the cached map version; return a handle."""
+
         self._delay()
         # convert python models to protobuf messages
         request = parameter_server_pb2.PushRequest(
@@ -173,6 +193,8 @@ class GrpcServerProxy:
         return GrpcTaskHandle(self.stub, task_id, keys)
 
     def update_assignment(self, node_id: int, ownership_map) -> None: # C2
+        """Give the server a new ownership map (C2)."""
+
         request = parameter_server_pb2.UpdateAssignmentRequest(
             node_id=node_id,
             ownership_map=ownership_map_to_proto(ownership_map),
@@ -183,6 +205,8 @@ class GrpcServerProxy:
             raise map_rpc_error(exc) from exc
 
     def get_ownership_map(self): # C2
+        """Read the map the server currently holds (C2)."""
+
         try:
             response = self.stub.GetOwnershipMap(parameter_server_pb2.GetOwnershipMapRequest())
         except grpc.RpcError as exc:
@@ -196,4 +220,6 @@ class GrpcServerProxy:
         )
 
     def close(self) -> None:
+        """Close the channel."""
+
         self.channel.close()

@@ -1,3 +1,5 @@
+"""Conversion between the Python data types and protobuf messages."""
+
 from parameter_server import (
     Ack,
     InvalidArgument,
@@ -16,6 +18,8 @@ from parameter_server.models.ownership import (
 
 
 def task_id_to_proto(task_id: TaskId) -> parameter_server_pb2.TaskId:
+    """Encode a KeyRange. An end of 2^64 does not fit in uint64, so it is sent as 0."""
+
     return parameter_server_pb2.TaskId(
         worker_id=task_id.worker_id,
         sequence_number=task_id.sequence_number,
@@ -23,6 +27,8 @@ def task_id_to_proto(task_id: TaskId) -> parameter_server_pb2.TaskId:
 
 
 def task_id_from_proto(proto_task_id: parameter_server_pb2.TaskId) -> TaskId:
+    """Decode a KeyRange, reading an end of 0 as 2^64."""
+
     return TaskId(
         worker_id=proto_task_id.worker_id,
         sequence_number=proto_task_id.sequence_number,

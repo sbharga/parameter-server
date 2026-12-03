@@ -1,13 +1,9 @@
-"""Per-range vector clocks (Part C3, Figure 4).
+"""Per-range vector clocks (C3).
 
-Disjoint ranges cover the whole key space [0, 2^64).  Range i is
-[starts[i], starts[i+1]) (the last one ends at 2^64) and has clock clocks[i]:
-{worker_id: latest iteration that worker pushed to the range}.  The table
-starts as one range, so one clock covers the server's whole partition (a server
-only receives keys it owns).  A push splits ranges only at its own boundaries,
-so the number of clocks follows the number of distinct pushed ranges, not keys.
-Not thread-safe: the WeightStore lock guards it.
+One clock per contiguous key range instead of one per key. Ranges split at the
+boundaries of each push and are never merged.
 """
+
 
 import bisect
 
@@ -16,16 +12,23 @@ from parameter_server.models.ownership import KEY_SPACE_END
 
 
 class RangeClocks:
+    """Sorted range starts, each with a clock {worker_id: latest iteration pushed}.
+
+    Not thread-safe on its own; WeightStore calls it under its lock.
+    """
+
     def __init__(self) -> None:
-        self._starts: list[int] = [0]
-        self._clocks: list[dict[int, int]] = [{}]
+        """Begin with one range covering the whole key space and an empty clock."""
+        self._starts: list[int] = [0] # start of each range (last one is KEY_SPACE_END)
+        self._clocks: list[dict[int, int]] = [{}] # clock for each range
 
     def __len__(self) -> int:
         """Number of clocks (ranges) currently kept."""
         return len(self._starts)
 
     def _split(self, key: int) -> int:
-        """Make ``key`` a range boundary; return the index of the range starting there."""
+        """Make key a range boundary (the new range copies its parent's clock); return its index."""
+
         i = bisect.bisect_right(self._starts, key) - 1
         if self._starts[i] != key:
             i += 1
@@ -54,7 +57,11 @@ class RangeClocks:
         return merged
 
     def satisfies(self, keys: KeySpec, required: dict[int, int]) -> bool:
-        """Whether every range touched by keys dominates the required clock."""
+        """Whether every range touched by keys is at least required.
+
+        Not used by C4, which waits on the client-side ProgressClock.
+        """
+
         for start, end in _runs(keys):
             lo = bisect.bisect_right(self._starts, start) - 1
             hi = bisect.bisect_left(self._starts, end)

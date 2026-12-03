@@ -1,14 +1,11 @@
-"""C5 / X3: every consistency model, with and without stragglers, from one base config.
+"""X3 (C5): every consistency model, with and without a straggler, from one base config.
 
-usage: uv run python scripts/run_c5.py configs/c5_base.yaml
+    uv run python scripts/run_c5.py configs/c5_base.yaml
 
-Also runs a large-learning-rate set (eta*m = 1.92, near the edge of the sequential stability
-range 0 < eta*m < 2 of Section 5.5) to test whether a large tau with a large eta destabilises
-training.  Here it does not: sequential overshoots (|1 - eta*m| = 0.92 per round, because all 8
-pushes of a round are computed on the same weights), while asynchronous pushes see weights that
-earlier pushes already moved, which damps the overshoot.
+Also runs a large learning rate (eta*m = 1.92, near the sequential stability limit of 2).
 Writes results/c5/<run>/ and a table in results/c5/summary.csv.
 """
+
 import csv
 import dataclasses
 import json

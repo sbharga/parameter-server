@@ -1,3 +1,6 @@
+"""Comparison of vector clocks, used by the progress clock (C4)."""
+
+
 from collections.abc import Mapping
 
 

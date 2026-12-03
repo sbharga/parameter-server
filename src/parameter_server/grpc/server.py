@@ -1,3 +1,8 @@
+"""gRPC server for one node: a thin layer over ServerCore, plus the ownership check (C2).
+
+usage: python -m parameter_server.grpc.server --address HOST:PORT [--update-rule sgd|add]
+"""
+
 import threading
 from concurrent import futures
 
@@ -35,6 +40,8 @@ UPDATE_RULES = {"sgd": sgd_update_rule, "add": add_update_rule}
 
 
 class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer):
+    """RPC handlers. Submit returns as soon as the task is scheduled; Wait returns its result."""
+
     def __init__(self, core: ServerCore, node_id: int = 0, grpc_server: grpc.Server | None = None):
         self.core = core
         self.node_id = node_id # added for C2
@@ -45,6 +52,8 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         self.assignment_lock = threading.Lock()
 
     def SubmitPull(self, request, context):
+        """Check ownership and schedule a pull."""
+
         try:
             # convert protobuf messages to python models
             task_id = task_id_from_proto(request.task_id)
@@ -74,6 +83,8 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         )
 
     def SubmitPush(self, request, context):
+        """Check ownership and schedule a push."""
+
         try:
             # convert protobuf messages to python models
             task_id = task_id_from_proto(request.task_id)
@@ -106,6 +117,8 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         )
 
     def Wait(self, request, context):
+        """Block until a task finishes. The record is dropped once a result is returned."""
+
         # convert protobuf messages to python models
         task_id = task_id_from_proto(request.task_id)
 
@@ -157,6 +170,8 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
     # Status and Shutdown methods are added to the ParameterServerServicer class to handle status queries and server shutdown requests.
 
     def Status(self, request, context):
+        """Report a task's status without blocking."""
+
         task_id = task_id_from_proto(request.task_id)
 
         with self.records_lock:
@@ -173,6 +188,8 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         return parameter_server_pb2.StatusResponse(status=status_str)
 
     def Shutdown(self, request, context):
+        """Stop the core and then the gRPC server."""
+
         self.core.shutdown(wait=True)
         if self._grpc_server is not None:
             self._grpc_server.stop(grace=1)
@@ -180,6 +197,8 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
 
 
     def GetOwnershipMap(self, request, context):
+        """Return the map this server holds."""
+
         with self.assignment_lock:
             assignment = self.assignment
 
@@ -188,15 +207,21 @@ class ParameterServerServicer(parameter_server_pb2_grpc.ParameterServerServicer)
         return ownership_map_to_proto(assignment)
 
     def UpdateAssignment(self, request, context):
+        """Store the map published by the manager."""
+
         assignment = ownership_map_from_proto(request.ownership_map)
         with self.assignment_lock:
             self.assignment = assignment
         return empty_pb2.Empty()
 
     def Heartbeat(self, request, context):
+        """Does nothing: failure detection (Part F) is not implemented."""
+
         return empty_pb2.Empty()
 
     def validate_request(self, request, keys):
+        """Raise StaleMap if the client's map version differs, NotOwner if a key is not ours (C2)."""
+
         with self.assignment_lock:
             assignment = self.assignment
 
@@ -217,6 +242,8 @@ def serve(
     core: ServerCore | None = None,
     node_id: int = 0,
 ) -> None:
+    """Run a server on address until it is terminated."""
+
     # 32 threads: each worker and the observer hold one while blocked in Wait.
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=32),

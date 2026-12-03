@@ -1,4 +1,5 @@
-# Section B2: seeded workload generation. Pure math + RNG streams, no threads or server calls.
+"""Seeded workload generation (spec 5.3-5.4): target weights, key sampling, delays and gradients."""
+
 
 from itertools import accumulate
 import math
@@ -18,6 +19,8 @@ class WorkloadGenerator:
     """Generates keys, target weights, compute delays and gradients for the workers."""
 
     def __init__(self, config: ExperimentConfig):
+        """Draw w*, the Zipf distribution and the set of stragglers from the seed."""
+
         self.config = config
         m = config.model
         a = config.access
@@ -47,6 +50,8 @@ class WorkloadGenerator:
         return random.Random(f"{self.config.seed}:keys:{worker_id}")
 
     def sample_keys(self, rng: random.Random) -> KeySpec:
+        """Next iteration's keys: a random dense range, or distinct Zipf-distributed keys, sorted."""
+
         a = self.config.access
         n = self.config.model.num_keys
         if a.mode == "dense":

@@ -1,5 +1,5 @@
-# Defines the UpdateRule callable signature and provides the default 
-# stochastic gradient descent (SGD) implementation (w <- w - n * g).
+"""Server-side update rules (A1): SGD (default) and additive."""
+
 
 from typing import Callable
 from parameter_server.exceptions import InvalidArgument
@@ -9,13 +9,15 @@ UpdateRule = Callable[[list[float], list[float], float], list[float]]
 
 # Default SGD update rule implementation.
 def sgd_update_rule(w_vec: list[float], g_vec: list[float], lr: float) -> list[float]:
-    """Plain stochastic gradient descent: ``w <- w - lr * g`` element-wise."""
+    """Default rule: w <- w - lr * g."""
+
     return [w - lr * g for w, g in zip(w_vec, g_vec)]
 
 
 # Alternative additive update rule implementation.
 def add_update_rule(w_vec: list[float], g_vec: list[float], lr: float) -> list[float]:
-    """Additive update rule: ``w <- w + lr * g`` element-wise."""
+    """Additive rule: w <- w + lr * g."""
+
     if len(w_vec) != len(g_vec):
         raise InvalidArgument(
             f"add_update_rule: weight width {len(w_vec)} != gradient width {len(g_vec)}"
@@ -23,7 +25,8 @@ def add_update_rule(w_vec: list[float], g_vec: list[float], lr: float) -> list[f
     return [w + lr * g for w, g in zip(w_vec, g_vec)]
 
 def require_update_rule(rule: object) -> UpdateRule:
-    """Return ``rule`` if it is callable, else raise ``InvalidArgumentError``."""
+    """Return rule if it is callable, else raise InvalidArgument."""
+
     if not callable(rule):
         raise InvalidArgument(
             f"update rule must be callable (w_vec, g_vec, lr) -> new_w_vec, got "

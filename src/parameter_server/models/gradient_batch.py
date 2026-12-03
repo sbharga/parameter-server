@@ -1,10 +1,8 @@
-"""``GradientBatch``: one push, validated and snapshotted, ready for the store.
+"""GradientBatch: one push, validated and copied at submission time.
 
-Validation for weights is done here rather than in the weight store because the store trusts 
-that a ``GradientBatch`` is well-formed.
-The store only checks things that depend on the store itself (its width).  A malformed push fails at submission time, 
-in the caller's thread, instead of later inside a worker thread.  
- """
+Bad input raises in the caller's thread, before anything is scheduled.
+"""
+
 
 from dataclasses import dataclass
 import math
@@ -17,6 +15,8 @@ from parameter_server.models.task_id import TaskId
 
 @dataclass(frozen=True)
 class GradientBatch:
+    """Keys, a flat list of len(keys) * width gradient values, and the worker's iteration."""
+
     task_id: TaskId
     keys: KeySpec
     values: list[float]
@@ -24,6 +24,8 @@ class GradientBatch:
     iteration: int = 0
 
     def __post_init__(self) -> None:
+        """Validate types, width, iteration and length; copy the values as finite floats."""
+
         # Validate that task_id is a TaskId and keys is a KeySpec.
         if not isinstance(self.task_id, TaskId):
             raise InvalidArgument(
@@ -75,14 +77,8 @@ class GradientBatch:
         object.__setattr__(self, "values", clean_values) # Store the cleaned values
 
     def aggregate_by_key(self) -> dict[int, list[float]]:
-        """Group and sum pushed gradient vectors by key ID.
+        """Return {key: gradient vector}, summing the vectors of duplicate keys."""
 
-        Handles:
-        1. Empty ranges (`len(self.keys) == 0` -> returns `{}`).
-        2. Duplicate keys inside a sparse `KeyList` (sums their gradient vectors
-           element-wise across all `width` dimensions, satisfying Rubric Dimension 1).
-        3. Vector parameters where `width >= 1`.
-        """
         aggregated: dict[int, list[float]] = {}
         w = self.width
         vals = self.values

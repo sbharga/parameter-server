@@ -1,4 +1,9 @@
-"""``WeightStore``: the in-memory weight table of one parameter-server node."""
+"""WeightStore: the weight table of one server (Part A, data model and atomic push).
+
+Sparse dictionary from key to a vector of width floats. Absent keys read as the
+initial value. One lock covers the weights and the vector clocks (C3).
+"""
+
 
 import math
 import threading
@@ -12,6 +17,8 @@ from parameter_server.storage.range_clocks import RangeClocks
 
 
 class WeightStore:
+    """Thread-safe weight table with all-or-nothing pushes."""
+
     # From section 5.3
     DEFAULT_MAX_KEYS_PER_REQUEST = 10_000_000
     DEFAULT_DEDUP_CAPACITY = 100_000
@@ -76,6 +83,8 @@ class WeightStore:
 
     @staticmethod
     def _check_learning_rate(value: float) -> float:
+        """Return value as a float; it must be finite and positive."""
+
         # check value is a float and > 0.0
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise InvalidArgument(f"learning_rate must be numeric, got {value!r}")
@@ -115,6 +124,8 @@ class WeightStore:
     # Request validation
     # ------------------------------------------------------------------
     def _check_keys(self, keys: object) -> KeySpec:
+        """Require a KeySpec no larger than max_keys per request."""
+
         if not isinstance(keys, KeySpec):
             raise InvalidArgument(
                 f"keys must be a KeyRange or KeyList, got {type(keys).__name__}"
@@ -128,11 +139,9 @@ class WeightStore:
 
 # pull ===========================================
     def pull(self, keys: KeySpec) -> Values:
-        """Return the current weights for keys, in the order given
-        
-        Absent keys are filled with the default value (5.2: "Absent keys read as the initial value").
-        A pull never grows the table
-        Result is an independent copy of the weights plus snapshot of the clock, so the caller can mutate it without affecting the store.
+        """Return a copy of the weights for keys, in the order given, with their clock.
+
+        Absent keys read as the initial value; a pull never creates entries.
         """
 
         keys = self._check_keys(keys)
@@ -150,13 +159,13 @@ class WeightStore:
 # push ==========================================
 
     def push(self, batch: GradientBatch) -> Ack:
-        """Apply a gradient batch to the weights.
+        """Apply a gradient batch atomically and return an Ack with the clock after the update.
 
-        Returns an Ack with a snapshot of the clock *after* the push is applied.
-        If the task id is a duplicate, returns the original ack with duplicate=True.
-
-        Have removed idempotent check in this method
+        New rows are computed first and committed together, so if the update rule raises,
+        nothing changes. Gradients of duplicate keys are summed. Duplicate task ids are
+        filtered earlier, by ServerCore.
         """
+
         if not isinstance(batch, GradientBatch):
             raise InvalidArgument(
                 f"batch must be a GradientBatch, got {type(batch).__name__}"

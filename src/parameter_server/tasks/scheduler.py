@@ -1,29 +1,9 @@
-"""``TaskScheduler``: runs tasks on a thread pool once their dependencies complete.
+"""Runs tasks when their dependencies are ready.
 
-Design
-------
-* A task is only handed to the pool once *all* its dependencies are COMPLETED,
-  so pool threads never block waiting for other tasks.  This rules out the
-  classic deadlock where every pool thread waits on a task that is queued
-  behind it.
-* ``_tasks`` holds every task the scheduler has not finished processing.  When
-  a task finishes, ``_on_task_finished`` moves it to ``_finished`` -- a small
-  ``TaskId -> TaskStatus`` map -- and drops the scheduler's reference to the
-  record.  Pull results (the observer can pull the whole model) and push
-  closures are therefore not kept alive by the scheduler.  The client's handle
-  still holds the record, so ``wait()`` keeps working.
-* Failure cascades use an explicit stack, not recursion: under sequential
-  consistency dependency chains grow with every iteration and would hit
-  Python's recursion limit.
-* One plain ``Lock`` guards all the dictionaries.  Nothing called while holding
-  it ever re-enters the scheduler (``executor.submit`` only queues work, and
-  ``record.fail`` only sets an Event), so a re-entrant lock is unnecessary.
-
-Invariants (all under ``_lock``)
---------------------------------
-* ``tid in _tasks``      <=> submitted and not yet processed as finished.
-* ``tid in _pending_deps`` => ``tid in _tasks`` and it has not been dispatched.
-* ``tid in _finished``   <=> processed as finished; value is COMPLETED or FAILED.
+Tasks are sent to the thread pool only after all dependencies complete, so
+pool threads never have to wait on other tasks. If a dependency fails, the
+failure is passed to its dependents without running them. The scheduler tracks
+finished tasks by status and protects its state with a lock.
 """
 
 from __future__ import annotations
@@ -37,7 +17,11 @@ from parameter_server.tasks.task import TaskRecord, TaskStatus
 
 
 class TaskScheduler:
+    """Dependency-aware dispatcher for TaskRecords."""
+
     def __init__(self, max_workers: int = 8) -> None:
+        """Create a pool of max_workers threads and empty dependency tables."""
+
         if isinstance(max_workers, bool) or not isinstance(max_workers, int) or max_workers < 1:
             raise InvalidArgument(f"max_workers must be an int >= 1, got {max_workers!r}")
 
@@ -135,6 +119,8 @@ class TaskScheduler:
             self._on_task_finished(record)
 
     def _on_task_finished(self, record: TaskRecord) -> None:
+        """Pool-thread callback: process a finished task under the lock."""
+
         with self._lock:
             self._process_finished_locked(record)
 

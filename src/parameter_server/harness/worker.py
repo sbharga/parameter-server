@@ -34,6 +34,8 @@ class Observer:
         self.metrics = metrics
 
     def observe(self, iteration: int) -> float:
+        """Pull the whole model, record its distance to w* and return it."""
+
         hp = self.client.pull(self.full_range, iteration=iteration)
         w = hp.wait()
         dist = l2_distance(w.data, self.workload.w_star)
@@ -54,6 +56,8 @@ class WorkerEmulator:
             observer: Observer | None = None,
             pulled: ProgressClock | None = None,  # shared by all workers, for sequential lock-step
     ):
+        """Set up the worker's client, key stream and the shared sequential barrier (pulled)."""
+
         self.worker_id = worker_id
         self.client = client
         self.config = config
@@ -99,7 +103,8 @@ class WorkerEmulator:
         self.pulled.leave(self.worker_id)
 
     def run(self) -> None:
-        """Main loop for the worker emulator."""
+        """Run the training loop with an Ack collector, then leave the progress clocks."""
+
         T = self.config.workers.iterations
         mode = self.config.consistency.mode
         tau = self.config.consistency.tau
@@ -115,6 +120,12 @@ class WorkerEmulator:
             self.leave()  # even after a crash, so the others are not blocked by the bound
 
     def _loop(self, T, mode, tau, width) -> None:
+        """The iterations: pull, compute, push, record.
+
+        In sequential mode no worker pushes iteration t until all have pulled it, so all compute
+        on the same weights, as the X1 formula assumes.
+        """
+
         for t in range(1, T + 1):
             if self.killed:
                 break
@@ -131,9 +142,7 @@ class WorkerEmulator:
             if self.killed:
                 break
 
-            # Observer (observer_every in 5.3) snapshots w(t-1) here.  In sequential mode every
-            # push of t-1 is applied, and nobody can push t until this worker has pulled t (the
-            # lock-step below), so the snapshot is exact.  The driver takes the final snapshot.
+            # 3. observer.observe(t - 1) if configured and every obs_every iterations
             obs_every = self.config.output.observer_every
             if self.observer is not None and obs_every > 0 and t > 1 and (t - 1) % obs_every == 0:
                 self.observer.observe(iteration=t - 1)
@@ -164,6 +173,12 @@ class WorkerEmulator:
             self.client.flush()  # make sure every push is applied before leaving
 
     def _record(self, t, t_start, K, width, pull_ms, pull_retries, W, slowest) -> None:
+        """Record the pull and the iteration, including staleness and lag (spec 5.7).
+
+        staleness: (t - 1) minus the latest iteration of any other worker in the pull's clock.
+        lag: how far the slowest worker was behind when the pull was sent (at most tau).
+
+        """
         now = time.time_ns()
         p_out, p_in = estimate_wire_bytes("pull", K, width)
 
@@ -171,10 +186,7 @@ class WorkerEmulator:
             OpRecord(now, self.worker_id, t, "pull", len(K), p_out, p_in, pull_ms, "OK", pull_retries)
         )
 
-        # Section 5.7 staleness = current iteration minus the iteration of the freshest data seen
-        # in the pull.  The pull's clock (the servers' per-range vector clocks, C3) says, for each
-        # worker, the latest iteration it pushed to these keys.  Our own entry is left out: it is
-        # always our own last push.  "Current" is t - 1, the newest data that could exist.
+        # Calculate staleness and lag.
         others = [it for w, it in W.clock.items() if w != self.worker_id]
         staleness = max(0, (t - 1) - max(others, default=0))
         # How far behind the slowest worker was: what the consistency bound limits (<= tau).

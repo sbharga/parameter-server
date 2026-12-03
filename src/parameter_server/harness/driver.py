@@ -67,6 +67,8 @@ def run_experiment(config: ExperimentConfig) -> dict:
 
 
 def main() -> None:
+    """Command-line entry point."""
+
     parser = argparse.ArgumentParser(description="Run Part B Harness")
     parser.add_argument(
         "--config",

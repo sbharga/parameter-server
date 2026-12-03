@@ -23,11 +23,15 @@ LABEL = {"sequential": "sequential", "eventual": "eventual",
 
 
 def read(path: Path) -> list[dict]:
+    """Read a CSV as a list of dictionaries."""
+
     with path.open() as f:
         return list(csv.DictReader(f))
 
 
 def style(ax, title, xlabel, ylabel):
+    """Apply the shared axis style."""
+
     ax.set_title(title, loc="left", fontsize=11, color=INK)
     ax.set_xlabel(xlabel, color=INK_2)
     ax.set_ylabel(ylabel, color=INK_2)

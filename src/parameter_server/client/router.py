@@ -36,6 +36,12 @@ class RoutedTask:
 
     # A timeout does not cancel the sub-tasks, so wait() can be called again.
     def wait(self, timeout_ms=None):
+        """Wait for all sub-tasks and merge their results.
+
+        Ack: duplicate only if every part was. Values: returned in the caller's key order.
+        The clock is the element-wise max of the parts' clocks (C3).
+        """
+
         deadline = None if timeout_ms is None else time.monotonic() + timeout_ms / 1000
         results = []
         for rec in self._records:
@@ -112,6 +118,7 @@ class RangeRouter:
         return out
 
     def submit_pull(self, task_id, keys, dep_ids):
+        """Split a pull by owner and submit each part under the same TaskId."""
         parts = []
         for i, sub, _ in self._split(keys, None):
             srv = self._servers[i]
@@ -121,7 +128,8 @@ class RangeRouter:
         return task
 
     def submit_push(self, task_id, keys, values, dep_ids, iteration=0):
-        # Validate the whole push first so a bad one is rejected before any piece is sent.
+        """Validate the whole push, then split it by owner and submit the parts one after another."""
+
         batch = GradientBatch(task_id=task_id, keys=keys, values=values, width=self._width, iteration=iteration)
         parts = []
         for i, sub, sub_vals in self._split(keys, batch.values):
@@ -132,13 +140,18 @@ class RangeRouter:
         return task
 
     def register_update_rule(self, rule):
+        """Set the update rule on every server."""
         for server in self._servers:
             server.register_update_rule(rule)
 
 
 
 class ManagedRouter:
-    """C2 wrapper around C1's RangeRouter that caches and refreshes the ownership map."""
+    """RangeRouter that follows the manager's ownership map (C2).
+
+    On StaleMap or NotOwner it refreshes the map and retries, up to max_retries attempts,
+    with no backoff.
+    """
 
     def __init__(self, manager, server_proxies, width=1, max_retries=3, links=None):
         self._manager = manager
@@ -153,6 +166,8 @@ class ManagedRouter:
         self.refresh_map()
 
     def refresh_map(self):
+        """Fetch the manager's map, connect to any new server and rebuild the RangeRouter."""
+
         from parameter_server.grpc.client import GrpcServerProxy  # local import: avoids a cycle
         ownership = self._manager.ownership_map()
         addresses = self._manager.addresses
@@ -168,8 +183,8 @@ class ManagedRouter:
 
 
     def submit_pull(self, task_id, keys, dep_ids):
-        # A pull changes nothing, so each retry uses a fresh TaskId.  Re-using the old id would be
-        # rejected ("already in flight") by any server that accepted its piece of the first attempt.
+        """Pull with retry. Each retry uses a fresh TaskId, which is safe because a pull changes nothing."""
+
         for attempt in range(self._max_retries):
             try:
                 task = self._router.submit_pull(task_id, keys, dep_ids)
@@ -182,8 +197,12 @@ class ManagedRouter:
                 task_id = self._retry_id(task_id.worker_id)
 
     def submit_push(self, task_id, keys, values, dep_ids, iteration=0):
-        # A push keeps its TaskId on retry: a server that already applied its piece recognises
-        # the id and does not apply it twice.
+        """Push with retry under the same TaskId, so a server that already applied its part ignores it.
+
+        This relies on range boundaries being unchanged: a part with different keys under the
+        same id is rejected as InvalidArgument.
+        """
+
         for attempt in range(self._max_retries):
             try:
                 task = self._router.submit_push(task_id, keys, values, dep_ids, iteration)
@@ -195,9 +214,13 @@ class ManagedRouter:
                 self.refresh_map()
 
     def _retry_id(self, worker_id):
+        """New TaskId for a pull retry, from the top half of the sequence space (never used by clients)."""
+
         # Retry ids use the top half of the sequence-number space, which a client never reaches.
         with self._retry_lock:
             return TaskId(worker_id, RETRY_SEQ_BASE + next(self._retry_seq))
 
     def register_update_rule(self, rule):
+        """Set the update rule on every server."""
+
         self._router.register_update_rule(rule)

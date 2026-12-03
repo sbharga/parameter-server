@@ -1,34 +1,26 @@
-"""Result types returned by the store: ``Values`` (pull) and ``Ack`` (push).
+"""Results returned to clients: Values (pull) and Ack (push).
 
-``clock`` here is the vector timestamp of the keys in the message: for each
-worker, the latest iteration it pushed to them (Part C3).  Part A just reports it; Part C uses it to decide
-whether a consistency dependency is satisfied, and Part F uses it to work out
-what to re-send after a failure.
+Their clock maps each worker to the latest iteration it pushed to these keys (C3).
+The harness uses it to measure staleness.
 """
 
 from dataclasses import dataclass, field
 from parameter_server.exceptions import InvalidArgument, ParameterServerError
 from parameter_server.models.task_id import TaskId
 
-# values will be the container that carries weights back from server to the client. 
-# It will contain the keys, the flat float data, the width of the vectors, and the vector clocks for each key.
-
-# In Section 5.2, its defined as struct Values { keys: Key[]; data: float64[]; width: uint32 } 
-
-
-# data is just one long flat array of numbers (weights). there has to be a way to know how many numbers belong to each key, so we have the width field.
-# len(data)=len(keys)*width
-
-# Example of Values: Values(keys=[1, 2, 3], data=[0.1, 0.2, 0.3, 0.4, 0.5, 0.6], width=2) means that key 1 has weights [0.1, 0.2], key 2 has weights [0.3, 0.4], and key 3 has weights [0.5, 0.6].
 
 @dataclass(frozen=True)
 class Values:
+    """Pulled weights. data is flat: row i is data[i*width:(i+1)*width], for keys[i]."""
+
     keys: list[int] # list of keys
     data: list[float] # flat list of numbers containing all the actual weight values
     width: int = 1 # how many numbers belong to each key
     clock: dict[int, int] = field(default_factory=dict) # for later use. Using Vector Clock theory
 
     def __post_init__(self) -> None:
+        """Check width and that data matches len(keys) * width."""
+
         if self.width <= 0:
             raise InvalidArgument(f"Width must be positive, got {self.width}")
 
@@ -60,18 +52,15 @@ class Values:
         return {k: self.data[i * w : (i + 1) * w] for i, k in enumerate(self.keys)}
 
     def freshest_iteration(self) -> int: # not sure if needed
-            """Return the maximum iteration recorded in the server's clock snapshot.
+        """Largest iteration in the clock, or 0 if empty. Not used by the harness."""
 
-            Used by the Part B harness (`iterations.csv`) to compute pull staleness:
-            staleness = current_iteration - freshest_iteration_seen_in_pull (Section 5.7).
-            """
-            return max(self.clock.values(), default=0)
+        return max(self.clock.values(), default=0)
 
 @dataclass(frozen=True)
 class Ack:
     task_id: TaskId
     clock: dict[int, int] = field(default_factory=dict) # for later use. Using Vector Clock theory
     duplicate: bool = False  # True if the push was a duplicate (already applied)
-    
+    """Acknowledgment of a push operation."""
     def __post_init__(self) -> None:
         object.__setattr__(self, "clock", dict(self.clock))
