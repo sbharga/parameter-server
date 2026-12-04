@@ -48,6 +48,11 @@ for t in range(1, 21):
 cluster.shutdown()
 ```
 
+Run the example from the repository root with:
+
+```bash
+uv run python examples/quickstart.py
+```
 The worker doesn't need to know which server owns which key - the client splits requests across
 servers and merges the results.
 
@@ -95,7 +100,7 @@ Errors all subclass `ParameterServerError` and stay distinct over gRPC:
 
 - `InvalidArgument` - bad key, length mismatch, NaN/Inf, unknown dependency, or a reused TaskId
 - `NotOwner` / `StaleMap` - wrong server or old ownership map; the client refreshes and retries
-  automatically
+  automatically (up to three attempts)
 - `DependencyFailed` - a dependency failed so this task didn't run
 - `Unavailable` - server down or shutting down
 - `Timeout` - `wait(timeout_ms)` ran out
@@ -132,7 +137,7 @@ uv run python scripts/run_x2.py configs/x2_scaling.yaml
 
 The same workload on 1, 2, 4 and 8 servers: 8 workers, 100 iterations each, 2,000 sparse keys per
 iteration out of 100,000, eventual consistency, about 5 ms compute time. Throughput and p50/p99
-latency go to `results/x2/summary.csv`.
+latency go to `results/x2/summary.csv`. Throughput varies noticeably between runs, so expect different numbers
 
 ### X3 / C5: consistency models
 
@@ -167,7 +172,7 @@ uv run python scripts/plot_results.py results/x3_instability/sequential
 uv run python scripts/plot_results.py results/x3_instability/eventual
 ```
 
-Here eta * m = 2.08, just past the stability limit of 2, so sequential mode should diverge.
+Here eta * m = 2.08, just past the stability limit of 2, so sequential mode should diverge. In our run eventual mode still converged.
 
 ### C3: number of vector clocks
 
@@ -187,6 +192,8 @@ gradients in `tests/integration/test_exactly_once.py`.
 
 - `core/`, `storage/`, `tasks/` - the single-node server: weights, aggregation, update rule,
   dependency scheduler, per-range vector clocks
+- `models/` - keys, values, task ids, ownership map, vector clocks, consistency clock, exceptions
+
 - `client/` - worker API, request splitting/merging and map caching, consistency clock
 - `grpc/` - proto file, server process, client proxy
 - `manager/` - assigns key ranges and versions the ownership map
@@ -196,8 +203,7 @@ gradients in `tests/integration/test_exactly_once.py`.
 
 - Partitioning (C1): we used range partitioning with a manager-held table rather than consistent
   hashing. A dense range no larger than one partition touches at most two servers, and the
-  `scatter` option spreads hot sparse keys anyway. The downside is that adding/removing servers
-  moves more keys, but that only matters for Part E.
+  `scatter` option spreads hot sparse keys anyway. 
 - Stale maps (C2): each request carries the client's map version. Servers reject old versions or
   keys they don't own, and the client re-reads the map and retries. A retried push keeps its TaskId
   so it isn't applied twice.
@@ -207,7 +213,8 @@ gradients in `tests/integration/test_exactly_once.py`.
 - Consistency (C4): before pulling iteration t, the client waits on a per-worker progress clock
   until every worker has finished iteration t - tau - 1. The pull also lists the worker's own push
   of that iteration as a dependency. We did not use the per-range clocks for this, because a worker
-  that never touches some keys never shows up in those ranges' clocks.
+  that never touches some keys never shows up in those ranges' clocks. Each entry in the clock records 
+the latest iteration for which that worker's pushes have all been acknowledged.
 - Exactly-once: each server keeps a table of applied TaskIds. Checking, applying and recording
   happen under one lock, so a duplicate push gets the original Ack back and is only applied once.
 
@@ -250,16 +257,7 @@ Measurements
 - Staleness is `t - 1` minus the latest iteration of any other worker seen in the pull's clock.
   `lag` is how far behind the slowest worker was, and is the value the bound limits.
 
-## Status and limitations
-
-| Part | Status |
-|---|---|
-| A | Complete |
-| B | Complete for A-C (scenario actions needing E/F not supported) |
-| C | Complete |
-| D, E, F | Not attempted |
-
-Known limitations:
+Limitations:
 
 - The progress clock and the manager run inside the driver process. This is fine since workers are
   threads, but separate worker processes would need them behind an RPC.
