@@ -1,8 +1,4 @@
-# Parameter Server
-
-A parameter server written in Python (with gRPC between processes) for the INFR11022 Distributed
-Systems coursework. The design follows Li et al., "Scaling Distributed Machine Learning with the
-Parameter Server" (OSDI 2014).
+# Parameter Server Coursework (Distributed Systems)
 
 We implemented Parts A-C:
 
@@ -108,7 +104,7 @@ Errors all subclass `ParameterServerError` and stay distinct over gRPC:
 ## Running the experiments
 
 All experiments use seed 42. The configs are in `configs/`. Results are written to `results/`,
-which already holds our results, so re-running an experiment overwrites them.
+which already holds our results.
 
 Any single config can be run with:
 
@@ -199,7 +195,7 @@ gradients in `tests/integration/test_exactly_once.py`.
 - `manager/` - assigns key ranges and versions the ownership map
 - `harness/` - driver, worker emulator, workload generator, oracle, scenarios, metrics
 
-## Design notes
+## Part C Implementation
 
 - Partitioning (C1): we used range partitioning with a manager-held table rather than consistent
   hashing. A dense range no larger than one partition touches at most two servers, and the
