@@ -12,7 +12,7 @@ from parameter_server.exceptions import DependencyFailed, InvalidArgument, Unava
 from parameter_server.models.keys import KeyList, KeyRange
 from parameter_server.models.task_id import TaskId
 from parameter_server.models.values import Ack, Values
-from parameter_server.tasks.task import TaskRecord, TaskStatus
+from parameter_server.tasks.task import TaskRecord
 
 WAIT_MS = 5000
 LR = 0.1

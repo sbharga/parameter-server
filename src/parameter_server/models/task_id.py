@@ -37,15 +37,6 @@ class TaskId:
                 f"Sequence number {self.sequence_number} is out of range [0, {MAX_UINT64}]"
             )
 
-    def to_tuple(self):
-
-        return (self.worker_id, self.sequence_number)
-
-    @classmethod
-    def from_tuple(cls, pair: tuple[int, int]) -> "TaskId":
-        worker_id, seq_no = pair
-        return cls(worker_id, seq_no)
-
 
 class TaskIdGenerator:
     """Issues consecutive TaskIds for one worker. Thread-safe."""
@@ -70,10 +61,3 @@ class TaskIdGenerator:
             task_id = TaskId(self.worker_id, self.sequence_number)
             self.sequence_number += 1
             return task_id
-
-    @property
-    def last_issued(self) -> int:
-        """Last sequence number handed out, or -1 if none."""
-
-        with self.lock:
-            return self.sequence_number - 1

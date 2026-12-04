@@ -164,12 +164,12 @@ class WorkerEmulator:
                 self.observer.observe(iteration=t - 1)
 
             # 4. sleep(sample(compute_ms) * (slowdown if straggler else 1))
-            delay_s = self.workload.sample_compute_delay_s(self.worker_id, self.rng_k)
+            delay_s = self.workload.sample_compute_delay_s(self.worker_id)
             if delay_s > 0:
                 time.sleep(delay_s)
 
             # 5. G = (W - w_star[K]) + N(0, noise_std)
-            G = self.workload.compute_gradients(self.worker_id, t, W, self.rng_k)
+            G = self.workload.compute_gradients(self.worker_id, t, W)
 
             # 6. hq = client.push(K, G, iteration=t, deps=[hp])
             # Sequential = lock-step: nobody pushes t until everyone has pulled t, so every worker

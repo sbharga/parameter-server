@@ -25,8 +25,6 @@ from parameter_server.grpc import parameter_server_pb2, parameter_server_pb2_grp
 from parameter_server.grpc.conversion import (
     ack_to_proto,
     key_spec_from_proto,
-    key_spec_to_proto,
-    values_from_proto,
     task_id_from_proto,
     task_id_to_proto,
     values_to_proto,

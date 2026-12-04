@@ -108,8 +108,3 @@ class OwnershipMap:
             return [entries[start] for start in sorted(entries)]
 
         raise InvalidArgument("Unsupported key specification")
-
-    def owner_for_key(self, key: int) -> int:
-        """Primary server of key."""
-
-        return self.entry_for_key(key).primary

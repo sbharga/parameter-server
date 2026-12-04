@@ -1,7 +1,7 @@
 """Results returned to clients: Values (pull) and Ack (push)."""
 
 from dataclasses import dataclass, field
-from parameter_server.exceptions import InvalidArgument, ParameterServerError
+from parameter_server.exceptions import InvalidArgument
 from parameter_server.models.task_id import TaskId
 
 
@@ -49,11 +49,6 @@ class Values:
 
         w = self.width
         return {k: self.data[i * w : (i + 1) * w] for i, k in enumerate(self.keys)}
-
-    def freshest_iteration(self) -> int:
-        """Largest iteration in the clock, or 0 if empty. Not used by the harness."""
-
-        return max(self.clock.values(), default=0)
 
 
 @dataclass(frozen=True)

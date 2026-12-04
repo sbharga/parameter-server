@@ -18,12 +18,6 @@ class TaskStatus(str, Enum):
     COMPLETED = "COMPLETED"  # fn returned; result available
     FAILED = "FAILED"  # fn raised, a dependency failed, or the scheduler shut down
 
-    @property
-    def is_final(self) -> bool:
-        """True once the status is COMPLETED or FAILED."""
-
-        return self in (TaskStatus.COMPLETED, TaskStatus.FAILED)
-
 
 class TaskRecord:
     """A unit of asynchronous work plus its completion state."""

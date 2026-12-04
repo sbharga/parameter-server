@@ -110,13 +110,6 @@ class WeightStore:
         with self._lock:
             self._update_rule = checked
 
-    @property
-    def stored_key_count(self) -> int:
-        """Number of keys that have actually been written (not the key-space size)."""
-
-        with self._lock:  # only one thread can read the weights at a time
-            return len(self._weights)
-
     def clock_count(self) -> int:
         """Number of per-range vector clocks kept."""
 

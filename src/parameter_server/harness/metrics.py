@@ -2,7 +2,7 @@
 
 import csv
 from bisect import bisect_right
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, fields
 import json
 from pathlib import Path
 import threading

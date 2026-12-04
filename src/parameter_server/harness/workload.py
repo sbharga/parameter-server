@@ -74,8 +74,8 @@ class WorkloadGenerator:
             chosen.update(self._perm[r] for r in ranks)
         return KeyList(tuple(sorted(chosen)))
 
-    def sample_compute_delay_s(self, worker_id: int, rng=None) -> float:
-        # rng is unused: delays come from their own per-worker stream (see module note on replay).
+    def sample_compute_delay_s(self, worker_id: int) -> float:
+        # Delays come from their own per-worker stream (see module note on replay).
         c = self.config.workers.compute_ms
         if c.dist == "constant":
             ms = c.median
@@ -89,10 +89,8 @@ class WorkloadGenerator:
             ms *= self.config.workers.stragglers.slowdown
         return ms / 1000.0
 
-    def compute_gradients(
-        self, worker_id: int, t: int, W: Values, rng=None
-    ) -> list[float]:
-        # rng is unused: noise comes from its own per-worker stream.
+    def compute_gradients(self, worker_id: int, t: int, W: Values) -> list[float]:
+        # Noise comes from its own per-worker stream.
         width = W.width
         if self.config.gradient.type == "fixed":
             return [

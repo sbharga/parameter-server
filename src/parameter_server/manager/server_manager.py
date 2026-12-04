@@ -4,7 +4,7 @@ import threading
 import time
 
 from parameter_server.exceptions import InvalidArgument
-from parameter_server.models.keys import MAX_UINT64, KeyRange
+from parameter_server.models.keys import KeyRange
 from parameter_server.models.ownership import (
     KEY_SPACE_END,
     OwnershipEntry,
@@ -89,7 +89,6 @@ class ServerManager:
             self._rebuild_map()
 
     kill = remove_server
-    unregister_server = remove_server
 
     def detect_failures(self) -> list[int]:
         """Remove servers whose heartbeat has timed out and return their ids."""
@@ -160,17 +159,3 @@ class ServerManager:
             return self._ownership_map
 
     get_ownership_map = ownership_map
-
-    def assignment_for(
-        self,
-        node_id: int,
-    ) -> tuple[int, tuple[OwnershipEntry, ...]]:
-        """Map version and the entries for which node_id is primary."""
-
-        ownership = self.ownership_map()
-
-        entries = tuple(
-            entry for entry in ownership.entries if entry.primary == node_id
-        )
-
-        return ownership.version, entries

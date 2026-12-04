@@ -133,17 +133,6 @@ class KeyList(KeySpec):
     def to_keys(self) -> list[int]:
         return list(self.keys)
 
-    def unique_sorted(self) -> list[int]:
-        """Sorted distinct keys."""
-
-        return sorted(set(self.keys))
-
-    @classmethod
-    def deduplicated(cls, keys: Iterable[int]) -> "KeyList":
-        """Build a KeyList of the sorted distinct keys."""
-
-        return cls(tuple(sorted(set(keys))))
-
     def signature(self) -> str:
         """Length plus a 64-bit BLAKE2b digest of the key sequence."""
 

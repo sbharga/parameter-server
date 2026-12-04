@@ -8,7 +8,7 @@ from collections import OrderedDict
 from typing import Iterable, Sequence
 
 from parameter_server.core.operations import UpdateRule, sgd_update_rule
-from parameter_server.exceptions import DependencyFailed, InvalidArgument
+from parameter_server.exceptions import InvalidArgument
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.models.keys import KeySpec
 from parameter_server.models.task_id import TaskId

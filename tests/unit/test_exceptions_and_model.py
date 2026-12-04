@@ -1,27 +1,20 @@
 """Tests for exceptions, TaskId, key specs, Values/Ack, ConsistencyMode, GradientBatch."""
 
 from concurrent.futures import ThreadPoolExecutor
-import pickle
 import threading
 
 import pytest
 
 from parameter_server.exceptions import (
     InvalidArgument,
-    ParameterServerError,
-    Timeout,
-    NotOwner,
-    DependencyFailed,
-    Unavailable,
 )
 from parameter_server.models.task_id import TaskId
 from parameter_server.models.task_id import TaskIdGenerator
-from parameter_server.models.keys import KeyList, KeyRange, KeySpec
+from parameter_server.models.keys import KeyList, KeyRange
 from parameter_server.models.values import Values, Ack
 from parameter_server.models.options import ConsistencyMode, required_iteration
 from parameter_server.models.gradient_batch import GradientBatch
 from parameter_server.storage.weight_store import WeightStore
-from parameter_server.core.operations import add_update_rule, sgd_update_rule
 
 
 def batch(seq, keys, values, *, worker=0, width=1):
@@ -36,15 +29,13 @@ class TestTaskId:
         with pytest.raises(InvalidArgument):
             TaskId(worker, seq)
 
-    def test_hashable_ordered_and_tuple_roundtrip(self):
+    def test_hashable_and_ordered(self):
         a, b = TaskId(1, 5), TaskId(1, 6)
         assert a < b and {a: 1}[TaskId(1, 5)] == 1
-        assert TaskId.from_tuple(a.to_tuple()) == a
 
     def test_generator_is_sequential_and_starts_at_zero(self):
         gen = TaskIdGenerator(7)
         assert [gen.next_id().sequence_number for _ in range(3)] == [0, 1, 2]
-        assert gen.last_issued == 2
 
     def test_generator_is_thread_safe_no_duplicates(self):
         gen = TaskIdGenerator(0)
@@ -108,9 +99,6 @@ class TestKeys:
         with pytest.raises(InvalidArgument):
             KeyList((1, bad))
 
-    def test_keylist_deduplicated_sorts_and_uniquifies(self):
-        assert KeyList.deduplicated([9, 1, 9, 4, 1]).to_keys() == [1, 4, 9]
-
     def test_keylist_preserves_caller_order_and_accepts_empty(self):
         assert KeyList([9, 1, 4]).to_keys() == [9, 1, 4]
         assert len(KeyList()) == 0 and KeyList().to_keys() == []
@@ -137,7 +125,6 @@ class TestKeys:
         assert len(kl) == 4
         assert not kl.is_empty
         assert kl.to_keys() == [42, 7, 42, 100]
-        assert kl.unique_sorted() == [7, 42, 100]
 
     def test_empty_key_list(self) -> None:
         kl = KeyList([])
@@ -197,7 +184,6 @@ class TestValuesAndAck:
         assert v.row(0) == [1.5]
         assert v.row(2) == [3.5]
         assert v.to_dict() == {10: [1.5], 20: [2.5], 30: [3.5]}
-        assert v.freshest_iteration() == 7
 
     def test_values_vector_width_greater_than_1(self) -> None:
         """Rubric Dimension 1 Exemplary: width > 1 support."""
@@ -206,7 +192,6 @@ class TestValuesAndAck:
         assert v.row(0) == [1.0, 2.0, 3.0]
         assert v.row(1) == [4.0, 5.0, 6.0]
         assert v.to_dict() == {100: [1.0, 2.0, 3.0], 200: [4.0, 5.0, 6.0]}
-        assert v.freshest_iteration() == 0
 
     def test_values_length_mismatch_raises_invalid_argument(self) -> None:
         with pytest.raises(InvalidArgument):
